@@ -4,7 +4,7 @@ Source: `SHS Agent Workflow Diagram.docx` (same folder).
 
 ```mermaid
 flowchart LR
-    A1["Agent 1: Risk ranker<br/>Top 10 customers by risk score and risk areas"] -->|work/top-risk-customers.md| A2
+    A1["Agent 1: Risk ranker<br/>SHS daily score via Dev MCP (read only)<br/>Top 10 customers by risk score and risk areas"] -->|work/top-risk-customers.md| A2
     A2["Agent 2: Evidence collector<br/>Grafana MCP / AMP"] -->|evidence files| A3
     A3["Agent 3: Health Check analyst<br/>Health Check API"] -->|healthcheck-analysis.md| A4
     A4["Agent 4: Report publisher<br/>Consolidate and report"] -->|Dev MCP| AP["Appian environment<br/>Architect approval workflow"]

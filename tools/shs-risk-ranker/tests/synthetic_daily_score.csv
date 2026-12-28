@@ -1,0 +1,944 @@
+id,site_id,score_date,composite_score,score_explanation
+1,1001,2026-02-20,15.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+2,1001,2026-03-01,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+3,1001,2026-03-02,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+4,1001,2026-03-03,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+5,1001,2026-03-04,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+6,1001,2026-03-05,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+7,1001,2026-03-06,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+8,1001,2026-03-07,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+9,1001,2026-03-08,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+10,1001,2026-03-09,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+11,1001,2026-03-10,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+12,1001,2026-03-11,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+13,1001,2026-03-12,8.0,"3.0 HTTP
+1.6 Work Poller
+1.0 Memory
+0.0 CPU
+---
+Traffic: 1.00x, Automation: 0.80x"
+14,1001,2026-03-13,8.0,
+15,1001,2026-03-14,9.0,"2.4 CPU
+2.0 HTTP
+1.6 Work Poller
+---
+Traffic: 0.80x, Automation: 1.00x"
+16,1002,2026-03-01,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+17,1002,2026-03-02,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+18,1002,2026-03-03,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+19,1002,2026-03-04,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+20,1002,2026-03-05,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+21,1002,2026-03-06,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+22,1002,2026-03-07,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+23,1002,2026-03-08,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+24,1002,2026-03-09,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+25,1002,2026-03-10,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+26,1002,2026-03-11,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+27,1002,2026-03-12,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+28,1002,2026-03-13,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+29,1002,2026-03-14,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+30,1003,2026-03-01,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+31,1003,2026-03-02,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+32,1003,2026-03-03,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+33,1003,2026-03-04,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+34,1003,2026-03-05,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+35,1003,2026-03-06,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+36,1003,2026-03-07,7.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+37,1003,2026-03-08,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+38,1003,2026-03-09,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+39,1003,2026-03-10,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+40,1003,2026-03-11,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+41,1003,2026-03-12,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+42,1003,2026-03-13,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+43,1003,2026-03-14,5.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+44,1004,2026-03-01,3.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+45,1004,2026-03-02,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+46,1004,2026-03-03,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+47,1004,2026-03-04,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+48,1004,2026-03-05,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+49,1004,2026-03-06,9.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+50,1004,2026-03-07,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+51,1004,2026-03-08,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+52,1004,2026-03-09,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+53,1004,2026-03-10,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+54,1004,2026-03-11,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+55,1004,2026-03-12,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+56,1004,2026-03-13,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+57,1004,2026-03-14,6.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+58,1005,2026-03-01,NULL,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+59,1005,2026-03-02,10.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+60,1005,2026-03-03,NULL,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+61,1005,2026-03-04,10.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+62,1005,2026-03-05,NULL,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+63,1005,2026-03-06,10.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+64,1005,2026-03-07,NULL,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+65,1005,2026-03-08,10.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+66,1005,2026-03-09,NULL,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+67,1005,2026-03-10,10.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+68,1005,2026-03-11,NULL,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+69,1005,2026-03-12,10.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+70,1005,2026-03-13,10.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+71,1005,2026-03-14,10.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+72,1006,2026-03-01,4.0,NULL
+73,1006,2026-03-02,4.0,NULL
+74,1006,2026-03-03,4.0,NULL
+75,1006,2026-03-04,NULL,NULL
+76,1006,2026-03-05,,NULL
+77,1006,2026-03-06,4.0,NULL
+78,1006,2026-03-07,4.0,NULL
+79,1006,2026-03-08,4.0,NULL
+80,1006,2026-03-09,4.0,NULL
+81,1006,2026-03-10,4.0,NULL
+82,1006,2026-03-11,4.0,NULL
+83,1006,2026-03-12,4.0,NULL
+84,1006,2026-03-13,4.0,NULL
+85,1006,2026-03-14,4.0,NULL
+86,1007,2026-03-06,12.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+87,1007,2026-03-07,12.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+88,1007,2026-03-08,12.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+89,1007,2026-03-09,12.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+90,1007,2026-03-10,12.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+91,1007,2026-03-11,12.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+92,1007,2026-03-12,12.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+93,1007,2026-03-13,12.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"
+94,1007,2026-03-14,12.0,"2.0 Exec Engine
+1.0 HTTP
+0.5 CPU
+0.0 Work Poller
+0.0 Memory
+0.0 SAIL/WebAPI
+0.0 Design/Content
+0.0 Personalization
+0.0 Exec Serialisation
+0.0 Other Time
+0.0 Integrations
+---
+Traffic: 1.00x, Automation: 1.00x"

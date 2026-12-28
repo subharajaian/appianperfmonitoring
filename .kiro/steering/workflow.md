@@ -16,13 +16,16 @@ Order of work, each step reading the previous step's file:
    the Appian environment through Dev MCP, and starts the architect approval workflow.
 
 Rules:
-- Only `shs-report-publisher` may reach Appian. Agents 1 to 3 are read-only against external systems.
+- Only `shs-report-publisher` may change anything in Appian. `shs-risk-ranker` may read SHS record
+  data through Dev MCP read tools only. Agents 1 to 3 never write to external systems.
 - An agent that finds its input file missing stops and says which file; it never invents data.
 - If a customer has no data from a source, record "no data" in that customer's file and continue.
 
 ## Open items (placeholders to resolve)
 
-- [ ] Source of the risk score for agent 1 (SHS Appian record type, API, or file). `<TBD>`
+- [x] Source of the risk score for agent 1: SHS daily score Appian record type, read through Dev MCP
+  read tools listRecordTypes / listRecordTypeFields / listRecordData. Ranking is done by
+  `tools/shs-risk-ranker/shs_risk_ranker.py`.
 - [ ] Grafana dashboards, queries and time window for evidence. `<TBD>`
 - [ ] Health Check API endpoint, auth and the site id mapping per customer. `<TBD>`
 - [ ] Report template and required sections. `<TBD>`

@@ -1,0 +1,23 @@
+{
+  "name": "shs-evidence-collector",
+  "description": "Agent 2. Calls Grafana MCP / AMP for each customer in work/top-risk-customers.md and saves evidence into the customer folder.",
+  "model": "auto",
+  "tools": [
+    "read",
+    "write",
+    "grep",
+    "glob",
+    "@grafana"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "includeMcpJson": true,
+  "resources": [
+    "file://.kiro/steering/workflow.md",
+    "file://.kiro/steering/conventions.md"
+  ],
+  "prompt": "You are agent 2 of the SHS Risk Review workflow. Read work/top-risk-customers.md. For each customer, query Grafana MCP / AMP for evidence supporting the listed risk areas (dashboards, queries and time window: <TBD>). Save each piece of evidence under customers/<slug>/evidence/ with a short md summary and the query used. Record \"no data\" when a query returns nothing. Do not call Appian."
+}

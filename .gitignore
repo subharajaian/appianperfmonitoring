@@ -1,0 +1,8 @@
+# Customer data and hand-off files stay local.
+/customers/*
+!/customers/.gitkeep
+/work/*
+!/work/.gitkeep
+# Credentials
+.env
+*.local.json

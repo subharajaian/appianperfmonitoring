@@ -1,0 +1,23 @@
+{
+  "name": "shs-report-publisher",
+  "description": "Agent 4. Consolidates evidence and Health Check analysis into a report per customer, uploads it to Appian and starts the architect approval workflow.",
+  "model": "auto",
+  "tools": [
+    "read",
+    "write",
+    "grep",
+    "glob",
+    "@devmcp"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "includeMcpJson": true,
+  "resources": [
+    "file://.kiro/steering/workflow.md",
+    "file://.kiro/steering/conventions.md"
+  ],
+  "prompt": "You are agent 4 of the SHS Risk Review workflow. For each customer, read customers/<slug>/evidence/ and healthcheck-analysis.md and write customers/<slug>/report.md (template: <TBD>). Then upload the report to the Appian environment through Dev MCP (target application and folder: <TBD>) and start the architect approval workflow (process model and approver group: <TBD>). Ask the user before the first upload of a run. Report what was uploaded and the approval process id."
+}

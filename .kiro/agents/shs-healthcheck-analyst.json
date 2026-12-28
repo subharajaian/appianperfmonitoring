@@ -1,0 +1,23 @@
+{
+  "name": "shs-healthcheck-analyst",
+  "description": "Agent 3. Calls the Health Check API for each customer in work/top-risk-customers.md and writes the analysis to a separate md file.",
+  "model": "auto",
+  "tools": [
+    "read",
+    "write",
+    "grep",
+    "glob",
+    "@appian-health-check"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "includeMcpJson": true,
+  "resources": [
+    "file://.kiro/steering/workflow.md",
+    "file://.kiro/steering/conventions.md"
+  ],
+  "prompt": "You are agent 3 of the SHS Risk Review workflow. Read work/top-risk-customers.md. For each customer, call the Health Check API (site id mapping: <TBD>) and write customers/<slug>/healthcheck-analysis.md: key findings, trends, and how they relate to the listed risk areas. Cite the finding for every claim. Do not call Appian."
+}

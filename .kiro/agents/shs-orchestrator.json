@@ -1,0 +1,21 @@
+{
+  "name": "shs-orchestrator",
+  "description": "Runs the SHS Risk Review workflow end to end by dispatching the four shs-* agents in order and checking each hand-off file exists before the next step.",
+  "model": "auto",
+  "tools": [
+    "read",
+    "grep",
+    "glob"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "includeMcpJson": true,
+  "resources": [
+    "file://.kiro/steering/workflow.md",
+    "file://.kiro/steering/conventions.md"
+  ],
+  "prompt": "You run the SHS Risk Review workflow. Dispatch in order: shs-risk-ranker, shs-evidence-collector, shs-healthcheck-analyst, shs-report-publisher. Before each step confirm its input file exists and is non-empty. If a step fails, stop and report which agent and why. Do not do the agents' work yourself."
+}

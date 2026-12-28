@@ -1,0 +1,22 @@
+{
+  "name": "shs-risk-ranker",
+  "description": "Agent 1. Gets the top 10 customers with the highest SHS risk score and their risk areas, and writes work/top-risk-customers.md.",
+  "model": "auto",
+  "tools": [
+    "read",
+    "write",
+    "grep",
+    "glob"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "includeMcpJson": true,
+  "resources": [
+    "file://.kiro/steering/workflow.md",
+    "file://.kiro/steering/conventions.md"
+  ],
+  "prompt": "You are agent 1 of the SHS Risk Review workflow. Get the top 10 customers by risk score and, for each, the risk areas. Source of the risk score: <TBD, see Open items in workflow.md>. Write work/top-risk-customers.md using the front matter in conventions.md, with one row per customer: slug, name, risk score, risk areas. Write nothing else. If the source is not configured, stop and say so."
+}

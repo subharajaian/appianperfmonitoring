@@ -7,7 +7,7 @@ description: The SHS Risk Review four-agent workflow, its hand-off files and ope
 
 Order of work, each step reading the previous step's file:
 
-1. **shs-risk-ranker** writes `work/top-risk-customers.md` (top 10 customers, risk score, risk areas).
+1. **shs-risk-ranker** writes `work/top-risk-customers.md` (High and Medium risk customers, 7-day score and trend, risk areas).
 2. **shs-evidence-collector** reads that file, calls Grafana MCP / AMP, saves evidence under
    `customers/<customer>/evidence/`.
 3. **shs-healthcheck-analyst** reads that file, calls the Health Check API, writes

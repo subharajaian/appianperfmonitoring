@@ -5,17 +5,20 @@ Run from the repo root:
 or:
     python tools/shs-risk-ranker/shs_risk_ranker.py --self-test
 
-synthetic_daily_score.csv (window 2026-03-01..2026-03-14, 14 days):
-  1001  13 x 8.0 + 9.0 on the last day; a 15.0 day on 2026-02-20 outside the window;
-        one day with an empty explanation; explanations list only some labels
-  1002  7 x 5.0 then 7 x 7.0      -> mean 6.0, max 7.0
-  1003  same values, other order  -> full tie with 1002, site_id decides
-  1004  12 x 6.0, one 3.0, one 9.0 -> mean 6.0, max 9.0 (beats 1002/1003 on max)
-  1005  14 rows, 6 NULL scores (8 scored days, all 10.0) -> insufficient
-  1006  14 rows, 2 NULL scores (literal NULL and empty), NULL explanations -> 12 days
-  1007  9 days of 12.0 -> insufficient
+synthetic_daily_score.csv (data 2026-03-01..2026-03-14; previous week 03-01..03-07, current week 03-08..03-14):
+  1001  13 x 8.0 + 9.0 on the last day -> score 8.14, prev 8.0, Stable, High. A 15.0 day on
+        2026-02-20 outside both weeks; one current-week day with an empty explanation
+  1002  prev 7 x 5.0, current 7 x 7.0 -> score exactly 7.0 (High boundary), Rising
+  1003  prev 7 x 7.0, current 7 x 5.0 -> score exactly 5.0 (Medium boundary), Falling, Medium
+  1004  prev mean 6.0 (incl. a 9.0), current 7 x 6.0 -> Stable, Medium
+  1005  current week 5 scored days of 10.0 (2 NULL), previous week 3 scored days -> trend Unknown, High
+  1006  7 x 4.0 with NULL explanations, previous week 5 scored days (literal NULL and empty) -> Low
+  1007  current 7 x 12.0, previous week 2 days -> Unknown, High
+  1008  full previous week, 4 scored days in the current week -> insufficient
+  1009  prev 3.0, current 4.0 -> Low score, Rising (+1.0) -> Medium risk
+  1010  prev 5.0, current 6.5 -> Medium score, Rising (+1.5) -> High risk
 
-../examples/sample_rows.json: the dry-run sample (6 synthetic sites, 2001-2006),
+../examples/sample_rows.json: the dry-run sample (8 synthetic sites, 2001-2008),
 in the shape the agent writes (see README "Expected dry-run output").
 
 Every CLI test passes --out to a temporary folder, so nothing is written to work/.
@@ -44,10 +47,30 @@ SAMPLE_JSON = ROOT / "examples" / "sample_rows.json"
 SCRIPT = ROOT / "shs_risk_ranker.py"
 
 EXPL = "2.5 HTTP\n1.0 Memory\n0.5 CPU\n---\nTraffic: 1.00x, Automation: 0.90x"
+END = dt.date(2026, 6, 14)
 
 
 def run(**kw):
     return rr.compute(rr.load_rows_csv(CSV), **kw)
+
+
+def site_rows(site, current, previous=(), end=END):
+    """Rows for one site: `previous` covers end-13..end-7 and `current` end-6..end (oldest first, None = NULL)."""
+    rows = []
+    for offset, scores in ((13, previous), (6, current)):
+        for i, s in enumerate(scores):
+            rows.append({"site_id": site, "score_date": end - dt.timedelta(days=offset - i),
+                         "composite_score": s, "score_explanation": EXPL})
+    return rows
+
+
+def one(current, previous=(), **kw):
+    """Classify a single synthetic site and return its result (listed, low or insufficient)."""
+    kw.setdefault("end_date", END)
+    res = rr.compute(site_rows(1, current, previous), **kw)
+    found = res["sites"] + res["low_risk"] + res["insufficient"]
+    assert len(found) == 1, res
+    return found[0], res
 
 
 def cli(args, cwd=None):
@@ -91,82 +114,259 @@ class ParseExplanationTest(unittest.TestCase):
         self.assertIsNone(a)
 
 
+class ClassificationRulesTest(unittest.TestCase):
+    """The 3 x 3 matrix (score level x trend) plus Unknown, and the >= boundaries."""
+
+    MATRIX = {
+        ("High", "Rising"): "High", ("High", "Stable"): "High", ("High", "Falling"): "High",
+        ("Medium", "Rising"): "High", ("Medium", "Stable"): "Medium", ("Medium", "Falling"): "Medium",
+        ("Low", "Rising"): "Medium", ("Low", "Stable"): "Low", ("Low", "Falling"): "Low",
+        ("High", "Unknown"): "High", ("Medium", "Unknown"): "Medium", ("Low", "Unknown"): "Low",
+    }
+
+    def test_risk_level_function(self):
+        for (level, trend), want in self.MATRIX.items():
+            self.assertEqual(rr.risk_level(level, trend), want, (level, trend))
+
+    def test_trend_never_lowers_a_level(self):
+        order = {"High": 0, "Medium": 1, "Low": 2}
+        for (level, trend), got in self.MATRIX.items():
+            self.assertLessEqual(order[got], order[level], (level, trend))
+
+    def test_all_cells_end_to_end(self):
+        # (current-week score, previous-week score or None for too few days) -> (score level, trend, risk)
+        cases = [
+            (8.0, 7.0, "High", "Rising", "High"),
+            (8.0, 8.0, "High", "Stable", "High"),
+            (8.0, 9.0, "High", "Falling", "High"),
+            (6.0, 5.0, "Medium", "Rising", "High"),
+            (6.0, 6.0, "Medium", "Stable", "Medium"),
+            (6.0, 7.0, "Medium", "Falling", "Medium"),
+            (4.0, 3.0, "Low", "Rising", "Medium"),
+            (4.0, 4.0, "Low", "Stable", "Low"),
+            (4.0, 5.0, "Low", "Falling", "Low"),
+            (8.0, None, "High", "Unknown", "High"),
+            (6.0, None, "Medium", "Unknown", "Medium"),
+            (4.0, None, "Low", "Unknown", "Low"),
+        ]
+        for cur, prev, level, trend, risk in cases:
+            with self.subTest(cur=cur, prev=prev):
+                previous = [prev] * 7 if prev is not None else [1.0, 1.0, 1.0]  # 3 days -> Unknown
+                s, res = one([cur] * 7, previous)
+                self.assertEqual(s["trend"], trend)
+                if risk == "Low":
+                    self.assertEqual(res["sites"], [])
+                    self.assertEqual(res["low_risk"], [{"site_id": 1, "slug": "site-1", "name": "unknown (site 1)",
+                                                        "score": cur, "trend": trend}])
+                else:
+                    self.assertEqual((s["score_level"], s["risk_level"]), (level, risk))
+                    self.assertEqual(s["prev_score"], prev)
+                    self.assertEqual(s["change"], None if prev is None else cur - prev)
+
+    def test_score_level_boundaries(self):
+        self.assertEqual(rr.score_level(7.0), "High")
+        self.assertEqual(rr.score_level(6.99), "Medium")
+        self.assertEqual(rr.score_level(5.0), "Medium")
+        self.assertEqual(rr.score_level(4.99), "Low")
+        self.assertEqual(rr.score_level(8.0, high=8.0, medium=6.0), "High")
+        self.assertEqual(rr.score_level(7.9, high=8.0, medium=6.0), "Medium")
+        self.assertEqual(rr.score_level(5.9, high=8.0, medium=6.0), "Low")
+        # Exactly at H and M through compute (Stable trend, so the level alone decides).
+        self.assertEqual(one([7.0] * 7, [7.0] * 7)[0]["risk_level"], "High")
+        self.assertEqual(one([6.9, 7.1, 7.0, 7.0, 7.0, 6.95, 7.05], [7.0] * 7)[0]["score_level"], "High")
+        self.assertEqual(one([5.0] * 7, [5.0] * 7)[0]["risk_level"], "Medium")
+        self.assertEqual(one([4.99] * 7, [4.99] * 7)[1]["counts"]["low_risk"], 1)
+
+    def test_trend_boundaries(self):
+        self.assertEqual(rr.trend_of(0.5), "Rising")
+        self.assertEqual(rr.trend_of(0.49), "Stable")
+        self.assertEqual(rr.trend_of(-0.5), "Falling")
+        self.assertEqual(rr.trend_of(-0.49), "Stable")
+        self.assertEqual(rr.trend_of(0.0), "Stable")
+        self.assertEqual(rr.trend_of(None), "Unknown")
+        self.assertEqual(rr.trend_of(1.0, threshold=1.0), "Rising")
+        self.assertEqual(rr.trend_of(0.99, threshold=1.0), "Stable")
+        # Exactly +T and -T through compute.
+        s, _ = one([5.5] * 7, [5.0] * 7)
+        self.assertEqual((s["change"], s["trend"], s["risk_level"]), (0.5, "Rising", "High"))
+        s, _ = one([6.0] * 7, [6.5] * 7)
+        self.assertEqual((s["change"], s["trend"], s["risk_level"]), (-0.5, "Falling", "Medium"))
+        # Float noise: 2.2 - 1.7 is 0.4999999999999998 in floating point; it still counts as +0.5.
+        s, _ = one([2.2] * 7, [1.7] * 7)
+        self.assertEqual((s["trend"], s["risk_level"]), ("Rising", "Medium"))
+        s, res = one([1.8] * 7, [2.3] * 7)
+        self.assertEqual(s["trend"], "Falling")
+
+    def test_custom_thresholds(self):
+        s, _ = one([6.5] * 7, [6.0] * 7, high=8.0, medium=6.0, trend_threshold=1.0)
+        self.assertEqual((s["score_level"], s["trend"], s["risk_level"]), ("Medium", "Stable", "Medium"))
+        s, _ = one([6.5] * 7, [5.5] * 7, high=8.0, medium=6.0, trend_threshold=1.0)
+        self.assertEqual((s["trend"], s["risk_level"]), ("Rising", "High"))
+
+    def test_rules_text(self):
+        rules = rr.classification_rules()
+        self.assertEqual(rules[:3], [
+            "Score 7.0 or more: High risk, whatever the trend.",
+            "Score from 5.0 to below 7.0: High risk if the trend is Rising, otherwise Medium.",
+            "Score below 5.0: Medium risk if the trend is Rising, otherwise Low.",
+        ])
+        self.assertIn("0.5 or more", rules[3])
+
+
+class CoverageTest(unittest.TestCase):
+    def test_current_week_coverage(self):
+        s, res = one([6.0, 6.0, None, None, 6.0, 6.0, None], [6.0] * 7)
+        self.assertEqual(res["insufficient"], [{
+            "site_id": 1, "slug": "site-1", "name": "unknown (site 1)", "customer_name": None,
+            "days_present": 4, "rows_in_window": 7, "prev_days_present": 7, "min_days_required": 5}])
+        self.assertEqual(res["counts"]["sites_classified"], 0)
+        s, _ = one([6.0, 6.0, None, 6.0, 6.0, 6.0, None], [6.0] * 7)
+        self.assertEqual((s["days_present"], s["risk_level"]), (5, "Medium"))
+        s, _ = one([6.0] * 4, [6.0] * 7, min_days=4)
+        self.assertEqual(s["days_present"], 4)
+
+    def test_previous_week_only_site_is_insufficient(self):
+        s, res = one([], [9.0] * 7)
+        self.assertEqual((s["days_present"], s["prev_days_present"]), (0, 7))
+        self.assertEqual(res["counts"]["sites_insufficient"], 1)
+        s, res = one([], [9.0] * 7, min_days=0)
+        self.assertEqual(res["counts"]["sites_insufficient"], 1)
+
+    def test_previous_week_unknown(self):
+        s, _ = one([6.0] * 7, [9.0, None, 9.0, None, 9.0, None, None])
+        self.assertEqual((s["prev_days_present"], s["prev_score"], s["change"], s["trend"]), (3, None, None, "Unknown"))
+        self.assertEqual(s["risk_level"], "Medium")
+        s, _ = one([6.0] * 7, [9.0, None, 9.0, None, 9.0, 9.0, None])
+        self.assertEqual((s["prev_days_present"], s["prev_score"], s["trend"]), (4, 9.0, "Falling"))
+        s, _ = one([6.0] * 7, [5.0, 5.0, 5.0], prev_min_days=3)
+        self.assertEqual((s["prev_score"], s["trend"], s["risk_level"]), (5.0, "Rising", "High"))
+
+
 class RankingTest(unittest.TestCase):
     def setUp(self):
-        self.start, self.end, self.ranked, self.insufficient, self.eligible = run()
-        self.by_id = {s["site_id"]: s for s in self.ranked}
+        self.res = run()
+        self.by_id = {s["site_id"]: s for s in self.res["sites"]}
 
     def test_window(self):
-        self.assertEqual(self.start, dt.date(2026, 3, 1))
-        self.assertEqual(self.end, dt.date(2026, 3, 14))
+        r = self.res
+        self.assertEqual((r["prev_start"], r["prev_end"], r["start"], r["end"]),
+                         (dt.date(2026, 3, 1), dt.date(2026, 3, 7), dt.date(2026, 3, 8), dt.date(2026, 3, 14)))
 
-    def test_order_and_tie_breaks(self):
-        # 1004 ties 1002/1003 on mean (6.0) but wins on max; 1002 beats 1003 on site_id.
-        self.assertEqual([s["site_id"] for s in self.ranked], [1001, 1004, 1002, 1003, 1006])
-        self.assertEqual([s["rank"] for s in self.ranked], [1, 2, 3, 4, 5])
-        self.assertEqual(self.eligible, 5)
+    def test_order_high_before_medium_then_score(self):
+        got = [(s["rank"], s["site_id"], s["risk_level"], s["score"]) for s in self.res["sites"]]
+        self.assertEqual(got, [(1, 1007, "High", 12.0), (2, 1005, "High", 10.0), (3, 1001, "High", 8.14),
+                               (4, 1002, "High", 7.0), (5, 1010, "High", 6.5), (6, 1004, "Medium", 6.0),
+                               (7, 1003, "Medium", 5.0), (8, 1009, "Medium", 4.0)])
+
+    def test_high_risk_with_lower_score_ranks_above_medium(self):
+        rows = site_rows(1, [5.5] * 7, [4.5] * 7) + site_rows(2, [6.5] * 7, [6.5] * 7)
+        res = rr.compute(rows)
+        self.assertEqual([(s["site_id"], s["risk_level"]) for s in res["sites"]], [(1, "High"), (2, "Medium")])
+
+    def test_tie_breaks_max_then_site_id(self):
+        rows = (site_rows(3, [6.0] * 7, [6.0] * 7) + site_rows(2, [6.0] * 7, [6.0] * 7)
+                + site_rows(4, [5.0, 7.0, 6.0, 6.0, 6.0, 6.0, 6.0], [6.0] * 7))
+        res = rr.compute(rows)
+        self.assertEqual([s["site_id"] for s in res["sites"]], [4, 2, 3])
+
+    def test_classification_of_synthetic_sites(self):
+        b = self.by_id
+        self.assertEqual((b[1002]["score_level"], b[1002]["trend"], b[1002]["change"]), ("High", "Rising", 2.0))
+        self.assertEqual((b[1003]["score_level"], b[1003]["trend"], b[1003]["change"]), ("Medium", "Falling", -2.0))
+        self.assertEqual((b[1004]["trend"], b[1004]["change"], b[1004]["prev_score"]), ("Stable", 0.0, 6.0))
+        self.assertEqual((b[1005]["trend"], b[1005]["prev_days_present"]), ("Unknown", 3))
+        self.assertEqual((b[1007]["trend"], b[1007]["prev_days_present"]), ("Unknown", 2))
+        self.assertEqual((b[1009]["score_level"], b[1009]["trend"], b[1009]["risk_level"]), ("Low", "Rising", "Medium"))
+        self.assertEqual((b[1010]["score_level"], b[1010]["trend"], b[1010]["risk_level"]), ("Medium", "Rising", "High"))
+
+    def test_low_risk_and_counts(self):
+        self.assertEqual(self.res["low_risk"], [{"site_id": 1006, "slug": "site-1006", "name": "unknown (site 1006)",
+                                                 "score": 4.0, "trend": "Stable"}])
+        self.assertEqual(self.res["counts"], {"sites_in_window": 10, "sites_classified": 9, "high_risk": 5,
+                                              "medium_risk": 3, "low_risk": 1, "sites_listed": 8,
+                                              "sites_insufficient": 1})
+        self.assertNotIn(1006, self.by_id)
 
     def test_coverage_exclusion(self):
-        ins = [(s["site_id"], s["days_present"], s["rows_in_window"]) for s in self.insufficient]
-        self.assertEqual(ins, [(1007, 9, 9), (1005, 8, 14)])
-        self.assertNotIn(1005, self.by_id)
+        self.assertEqual([(s["site_id"], s["days_present"], s["rows_in_window"], s["prev_days_present"])
+                          for s in self.res["insufficient"]], [(1008, 4, 4, 7)])
+        self.assertNotIn(1008, self.by_id)
 
     def test_stats_with_out_of_window_row(self):
         s = self.by_id[1001]
-        self.assertEqual(s["days_present"], 14)
-        self.assertEqual(s["mean_score"], round(113 / 14, 2))
+        self.assertEqual((s["days_present"], s["prev_days_present"], s["rows_in_window"]), (7, 7, 7))
+        self.assertEqual(s["score"], round(57 / 7, 2))
+        self.assertEqual(s["prev_score"], 8.0)
+        self.assertEqual(s["change"], round(57 / 7 - 8.0, 2))
+        self.assertEqual(s["trend"], "Stable")
         self.assertEqual(s["median_score"], 8.0)
-        self.assertEqual(s["max_score"], 9.0)  # 15.0 on 2026-02-20 is outside the window
+        self.assertEqual(s["max_score"], 9.0)  # 15.0 on 2026-02-20 is outside both weeks
         self.assertEqual(s["latest_score"], 9.0)
         self.assertEqual(s["latest_date"], "2026-03-14")
-        self.assertEqual(s["days_above"], {"5": 14})
+        self.assertEqual(s["days_above"], {"5": 7})
 
     def test_null_scores(self):
-        s = self.by_id[1006]
-        self.assertEqual((s["days_present"], s["rows_in_window"]), (12, 14))
-        self.assertEqual(s["mean_score"], 4.0)
-        self.assertEqual(s["days_above"], {"5": 0})
+        s = self.by_id[1005]
+        self.assertEqual((s["days_present"], s["rows_in_window"]), (5, 7))
+        self.assertEqual(s["score"], 10.0)
+        self.assertEqual(s["days_above"], {"5": 5})
+
+    def test_null_explanations(self):
+        res = run(medium=3.0)  # makes 1006 (4.0, NULL explanations) Medium so it is listed
+        s = next(x for x in res["sites"] if x["site_id"] == 1006)
+        self.assertEqual((s["days_present"], s["prev_days_present"]), (7, 5))
         self.assertEqual(s["explanation_days"], 0)
         self.assertEqual(s["top_risk_areas"], [])
         self.assertIsNone(s["avg_traffic_multiplier"])
 
-    def test_risk_area_averaging(self):
+    def test_risk_area_averaging_current_week_only(self):
         s = self.by_id[1001]
-        # 13 explained days: 12 x (HTTP 3.0, WP 1.6, Memory 1.0, CPU 0.0) + 1 x (CPU 2.4, HTTP 2.0, WP 1.6).
-        self.assertEqual(s["explanation_days"], 13)
-        self.assertEqual([a["label"] for a in s["top_risk_areas"]], ["HTTP", "Work Poller", "Memory"])
-        self.assertEqual(s["top_risk_areas"][0]["avg_points"], round(38 / 13, 2))
-        self.assertEqual(s["top_risk_areas"][1]["avg_points"], 1.6)
-        self.assertEqual(s["top_risk_areas"][2]["avg_points"], round(12 / 13, 2))
-        self.assertEqual(s["signal_avg_points"]["CPU"], round(2.4 / 13, 2))
+        # 6 explained current-week days: 5 x (HTTP 3.0, WP 1.6, Memory 1.0, CPU 0.0) + 1 x (CPU 2.4, HTTP 2.0, WP 1.6).
+        self.assertEqual(s["explanation_days"], 6)
+        self.assertEqual([(a["label"], a["avg_points"]) for a in s["top_risk_areas"]],
+                         [("HTTP", round(17 / 6, 2)), ("Work Poller", 1.6), ("Memory", round(5 / 6, 2))])
+        self.assertEqual(s["signal_avg_points"]["CPU"], 0.4)
         self.assertEqual(s["signal_avg_points"]["Integrations"], 0.0)
-        self.assertEqual(s["top_risk_areas"][0]["share_pct"], round(38 / 73.2 * 100, 1))
-        self.assertEqual(s["avg_traffic_multiplier"], round(12.8 / 13, 2))
-        self.assertEqual(s["avg_automation_multiplier"], round(10.6 / 13, 2))
+        self.assertEqual(s["top_risk_areas"][0]["share_pct"], 50.0)
+        self.assertEqual(s["avg_total_points"], round(34 / 6, 2))
+        self.assertEqual(s["avg_traffic_multiplier"], round(5.8 / 6, 2))
+        self.assertEqual(s["avg_automation_multiplier"], round(5 / 6, 2))
 
     def test_full_explanation_shares(self):
         s = self.by_id[1004]
         self.assertEqual([(a["label"], a["avg_points"], a["share_pct"]) for a in s["top_risk_areas"]],
                          [("Exec Engine", 2.0, 57.1), ("HTTP", 1.0, 28.6), ("CPU", 0.5, 14.3)])
 
-    def test_no_flags_in_schema_v2(self):
-        self.assertEqual(rr.SCHEMA_VERSION, 2)
-        for s in self.ranked:
-            self.assertNotIn("flags", s)
+    def test_site_fields(self):
+        self.assertEqual(rr.SCHEMA_VERSION, 3)
+        self.assertEqual(list(self.by_id[1001]), [
+            "rank", "site_id", "slug", "name", "customer_name", "risk_level", "score_level", "score", "prev_score",
+            "change", "trend", "max_score", "median_score", "latest_score", "latest_date", "days_present",
+            "prev_days_present", "rows_in_window", "days_above", "explanation_days", "top_risk_areas",
+            "signal_avg_points", "avg_total_points", "avg_traffic_multiplier", "avg_automation_multiplier"])
+
+    def test_top_cap(self):
+        res = run(top_n=3)
+        self.assertEqual([s["site_id"] for s in res["sites"]], [1007, 1005, 1001])
+        self.assertEqual((res["counts"]["sites_listed"], res["counts"]["high_risk"], res["counts"]["medium_risk"]),
+                         (3, 5, 3))
+        self.assertEqual(len(run()["sites"]), 8)  # no cap by default
 
     def test_parameters(self):
-        _, _, ranked, _, _ = run(top_n=3)
-        self.assertEqual([s["site_id"] for s in ranked], [1001, 1004, 1002])
-        # Lower coverage bar lets 1007 (9 x 12.0) and 1005 (8 x 10.0) in at the top.
-        _, _, ranked, ins, _ = run(min_days=8)
-        self.assertEqual([s["site_id"] for s in ranked[:2]], [1007, 1005])
-        self.assertEqual(ins, [])
-        # Earlier end date: window 2026-02-25..2026-03-10 -> 1001 has 10 days (Feb 20 still outside).
-        start, end, ranked, _, _ = run(end_date=dt.date(2026, 3, 10))
-        self.assertEqual((start, end), (dt.date(2026, 2, 25), dt.date(2026, 3, 10)))
-        self.assertEqual(next(s for s in ranked if s["site_id"] == 1001)["days_present"], 10)
-        _, _, ranked, _, _ = run(above=(5.0, 7.0))
-        self.assertEqual(ranked[2]["days_above"], {"5": 7, "7": 0})
+        # Earlier end date: current week 03-04..03-10, previous 02-25..03-03 -> 1001 has 3 previous days.
+        res = run(end_date=dt.date(2026, 3, 10))
+        self.assertEqual((res["prev_start"], res["start"], res["end"]),
+                         (dt.date(2026, 2, 25), dt.date(2026, 3, 4), dt.date(2026, 3, 10)))
+        s = next(x for x in res["sites"] if x["site_id"] == 1001)
+        self.assertEqual((s["days_present"], s["prev_days_present"], s["trend"]), (7, 3, "Unknown"))
+        res = run(above=(5.0, 7.0))
+        self.assertEqual(next(x for x in res["sites"] if x["site_id"] == 1002)["days_above"], {"5": 7, "7": 0})
+        res = run(days=3, min_days=3, prev_min_days=3)
+        self.assertEqual((res["prev_start"], res["start"]), (dt.date(2026, 3, 9), dt.date(2026, 3, 12)))
+
+    def test_empty_rows(self):
+        res = rr.compute([])
+        self.assertEqual((res["sites"], res["counts"]["sites_in_window"]), ([], 0))
 
 
 class CustomerIdentityTest(unittest.TestCase):
@@ -181,13 +381,13 @@ class CustomerIdentityTest(unittest.TestCase):
         self.assertEqual(rr.customer_identity(1001, {1001: "Example Co"}), ("example-co", "Example Co"))
 
     def test_slug_and_name_in_results(self):
-        _, _, ranked, ins, _ = run(customer_map={1001: "Example Co", 1005: "Gap Co"})
-        self.assertEqual((ranked[0]["slug"], ranked[0]["name"], ranked[0]["customer_name"]),
-                         ("example-co", "Example Co", "Example Co"))
-        self.assertEqual((ranked[1]["slug"], ranked[1]["name"], ranked[1]["customer_name"]),
-                         ("site-1004", "unknown (site 1004)", None))
-        self.assertEqual((ins[1]["slug"], ins[1]["name"]), ("gap-co", "Gap Co"))
-        self.assertEqual((ins[0]["slug"], ins[0]["name"]), ("site-1007", "unknown (site 1007)"))
+        res = run(customer_map={1007: "Example Co", 1008: "Gap Co", 1006: "Low Co"})
+        s = res["sites"]
+        self.assertEqual((s[0]["slug"], s[0]["name"], s[0]["customer_name"]), ("example-co", "Example Co", "Example Co"))
+        self.assertEqual((s[1]["slug"], s[1]["name"], s[1]["customer_name"]),
+                         ("site-1005", "unknown (site 1005)", None))
+        self.assertEqual((res["insufficient"][0]["slug"], res["insufficient"][0]["name"]), ("gap-co", "Gap Co"))
+        self.assertEqual((res["low_risk"][0]["slug"], res["low_risk"][0]["name"]), ("low-co", "Low Co"))
 
 
 class JsonInputTest(unittest.TestCase):
@@ -257,14 +457,17 @@ class JsonInputTest(unittest.TestCase):
                 rr._to_date(text)
 
     def test_sample_rows_expected_output(self):
-        start, end, ranked, ins, eligible = rr.compute(rr.load_rows_json(SAMPLE_JSON))
-        self.assertEqual((start, end), (dt.date(2026, 3, 1), dt.date(2026, 3, 14)))
-        self.assertEqual([(s["site_id"], s["mean_score"], s["max_score"]) for s in ranked],
-                         [(2001, 5.19, 5.4), (2002, 5.19, 5.4), (2006, 3.5, 3.7), (2003, 2.82, 3.0), (2004, 1.0, 1.0)])
-        self.assertEqual([(a["label"], a["avg_points"]) for a in ranked[0]["top_risk_areas"]],
-                         [("HTTP", 2.59), ("Memory", 1.6), ("CPU", 0.8)])
-        self.assertEqual([(s["site_id"], s["days_present"]) for s in ins], [(2005, 8)])
-        self.assertEqual(eligible, 5)
+        res = rr.compute(rr.load_rows_json(SAMPLE_JSON))
+        self.assertEqual((res["prev_start"], res["start"], res["end"]),
+                         (dt.date(2026, 3, 1), dt.date(2026, 3, 8), dt.date(2026, 3, 14)))
+        self.assertEqual([(s["site_id"], s["risk_level"], s["score"], s["prev_score"], s["change"], s["trend"])
+                          for s in res["sites"]],
+                         [(2005, "High", 7.7, None, None, "Unknown"), (2007, "High", 5.5, 4.0, 1.5, "Rising"),
+                          (2001, "Medium", 5.2, 5.17, 0.03, "Stable"), (2002, "Medium", 5.2, 5.17, 0.03, "Stable")])
+        self.assertEqual([(a["label"], a["avg_points"]) for a in res["sites"][2]["top_risk_areas"]],
+                         [("HTTP", 2.6), ("Memory", 1.6), ("CPU", 0.8)])
+        self.assertEqual([(s["site_id"], s["score"]) for s in res["low_risk"]], [(2006, 3.53), (2003, 2.83), (2004, 1.0)])
+        self.assertEqual([(s["site_id"], s["days_present"]) for s in res["insufficient"]], [(2008, 3)])
 
 
 class CliTest(unittest.TestCase):
@@ -289,32 +492,82 @@ class CliTest(unittest.TestCase):
         text = " ".join(rr.CAVEATS)
         self.assertIn("GREATEST(1.0", text)
         self.assertIn("fewer than 30 calls", text)
+        self.assertIn("provisional placeholders", text)
+        self.assertIn("two 7-day averages", text)
         self.assertNotIn("flags", text)
 
-    def test_csv_end_to_end_with_customer_map(self):
+    def test_invalid_settings_exit_2(self):
+        base = ["--source", "csv", "--csv", str(CSV)]
+        for extra, needle in ((["--medium", "7", "--high", "7"], "--medium (7) must be lower than --high (7)"),
+                              (["--medium", "8"], "--medium (8) must be lower than --high (7)"),
+                              (["--trend-threshold", "-0.1"], "--trend-threshold must be 0 or more"),
+                              (["--min-days", "8"], "--min-days cannot be larger than --days"),
+                              (["--prev-min-days", "8"], "--prev-min-days cannot be larger than --days"),
+                              (["--top", "0"], "--top and --days must be >= 1")):
+            with tempfile.TemporaryDirectory() as tmp:
+                p = cli(base + extra + ["--out", tmp])
+                self.assertEqual(p.returncode, 2, extra)
+                self.assertIn(needle, p.stderr)
+                self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_csv_end_to_end_with_customer_map_and_top(self):
         with tempfile.TemporaryDirectory() as tmp:
             cmap = Path(tmp) / "map.csv"
-            cmap.write_text("site_id,customer_name\n1001,Example Co\n1005,Gap Co\n", encoding="utf-8")
+            cmap.write_text("site_id,customer_name\n1001,Example Co\n1008,Gap Co\n", encoding="utf-8")
             out = Path(tmp) / "run"
             p = cli(["--source", "csv", "--csv", str(CSV), "--top", "3",
                      "--customer-map", str(cmap), "--out", str(out)])
             self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertIn("5 High, 3 Medium, 1 Low, 1 insufficient.", p.stdout)
             doc = json.loads((out / rr.OUT_JSON).read_text(encoding="utf-8"))
-            self.assertEqual((doc["agent"], doc["schema_version"]), ("shs-risk-ranker", 2))
-            self.assertEqual(doc["counts"], {"sites_in_window": 7, "sites_eligible": 5,
-                                             "sites_ranked": 3, "sites_insufficient": 2})
-            self.assertEqual(doc["sites"][0]["customer_name"], "Example Co")
-            self.assertEqual(doc["sites"][0]["slug"], "example-co")
-            self.assertIsNone(doc["sites"][1]["customer_name"])
-            self.assertEqual(doc["sites"][1]["slug"], "site-1004")
-            self.assertEqual(doc["insufficient_data"][1]["customer_name"], "Gap Co")
+            self.assertEqual((doc["agent"], doc["schema_version"]), ("shs-risk-ranker", 3))
+            self.assertEqual(doc["counts"], {"sites_in_window": 10, "sites_classified": 9, "high_risk": 5,
+                                             "medium_risk": 3, "low_risk": 1, "sites_listed": 3,
+                                             "sites_insufficient": 1})
+            self.assertEqual(doc["parameters"]["top_n"], 3)
+            self.assertEqual((doc["sites"][2]["customer_name"], doc["sites"][2]["slug"]), ("Example Co", "example-co"))
+            self.assertIsNone(doc["sites"][0]["customer_name"])
+            self.assertEqual(doc["insufficient_data"][0]["customer_name"], "Gap Co")
             md = (out / rr.OUT_MD).read_text(encoding="utf-8")
-            self.assertIn("| 1 | example-co | Example Co | 1001 | 8.07 | 9 | 14 | HTTP 2.92, Work Poller 1.60, "
-                          "Memory 0.92 |", md)
-            self.assertIn("| 2 | site-1004 | unknown (site 1004) | 1004 | 6.00 | 9 | 14 |", md)
+            self.assertIn("| 1 | site-1007 | unknown (site 1007) | 1007 | High | 12.00 | - | - | Unknown | 12 | 7 | "
+                          "Exec Engine 2.00, HTTP 1.00, CPU 0.50 |", md)
+            self.assertIn("| 3 | example-co | Example Co | 1001 | High | 8.14 | 8.00 | +0.14 | Stable | 9 | 7 | "
+                          "HTTP 2.83, Work Poller 1.60, Memory 0.83 |", md)
+            self.assertNotIn("| 4 |", md)
+            self.assertIn("The list is capped at 3 sites (--top).", md)
+            self.assertIn("Low risk: 1 site.", md)
             self.assertIn("sources: [SHS daily score CSV export]", md)
-            self.assertIn("## Caveats", md)
-            self.assertIn("- gap-co (Gap Co), site 1005: 8 scored days", md)
+            self.assertIn("- gap-co (Gap Co), site 1008: 4 scored days in the current week, 7 in the previous week",
+                          md)
+
+    def test_json_end_to_end_schema_v3(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "run"
+            p = cli(["--source", "json", "--json", str(SAMPLE_JSON), "--customer-map", str(empty_map(tmp)),
+                     "--out", str(out)])
+            self.assertEqual(p.returncode, 0, p.stderr)
+            doc = json.loads((out / rr.OUT_JSON).read_text(encoding="utf-8"))
+        self.assertEqual(doc["schema_version"], 3)
+        self.assertEqual(list(doc), ["agent", "schema_version", "generated_at", "source", "window", "classification",
+                                     "parameters", "counts", "sites", "low_risk", "insufficient_data", "caveats"])
+        self.assertEqual(doc["source"]["type"], "json")
+        self.assertEqual(doc["source"]["path"], "tools/shs-risk-ranker/examples/sample_rows.json")
+        self.assertEqual(doc["window"], {"start_date": "2026-03-08", "end_date": "2026-03-14", "days": 7,
+                                         "previous_start_date": "2026-03-01", "previous_end_date": "2026-03-07"})
+        k = doc["classification"]
+        self.assertEqual({x: k[x] for x in ("high", "medium", "trend_threshold", "days", "min_days", "prev_min_days")},
+                         {"high": 7.0, "medium": 5.0, "trend_threshold": 0.5, "days": 7, "min_days": 5,
+                          "prev_min_days": 4})
+        self.assertEqual(k["rules"], rr.classification_rules())
+        self.assertIn("provisional placeholders, not team-defined", k["note"])
+        self.assertIsNone(doc["parameters"]["top_n"])
+        self.assertEqual(doc["counts"], {"sites_in_window": 8, "sites_classified": 7, "high_risk": 2,
+                                         "medium_risk": 2, "low_risk": 3, "sites_listed": 4, "sites_insufficient": 1})
+        self.assertEqual([(s["rank"], s["site_id"], s["risk_level"]) for s in doc["sites"]],
+                         [(1, 2005, "High"), (2, 2007, "High"), (3, 2001, "Medium"), (4, 2002, "Medium")])
+        self.assertEqual(doc["low_risk"][0], {"site_id": 2006, "slug": "site-2006", "name": "unknown (site 2006)",
+                                              "score": 3.53, "trend": "Stable"})
+        self.assertEqual(len(doc["low_risk"]), 3)
 
     def test_json_end_to_end_sample_markdown_format(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -322,28 +575,34 @@ class CliTest(unittest.TestCase):
             p = cli(["--source", "json", "--json", str(SAMPLE_JSON), "--customer-map", str(empty_map(tmp)),
                      "--out", str(out)])
             self.assertEqual(p.returncode, 0, p.stderr)
-            doc = json.loads((out / rr.OUT_JSON).read_text(encoding="utf-8"))
-            self.assertEqual(doc["source"]["type"], "json")
-            self.assertEqual(doc["source"]["path"], "tools/shs-risk-ranker/examples/sample_rows.json")
-            self.assertEqual(doc["counts"], {"sites_in_window": 6, "sites_eligible": 5,
-                                             "sites_ranked": 5, "sites_insufficient": 1})
             md = (out / rr.OUT_MD).read_text(encoding="utf-8")
-            lines = md.splitlines()
-            self.assertEqual(lines[0], "---")
-            self.assertEqual(lines[1:3], ["customer: all", "generated_by: shs-risk-ranker"])
-            self.assertRegex(lines[3], r"^generated_at: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
-            self.assertEqual(lines[4:6], ["sources: [SHS daily score record type via Dev MCP]", "---"])
-            self.assertEqual(dt.datetime.fromisoformat(lines[3].split(": ", 1)[1]).utcoffset(), dt.timedelta(0))
-            self.assertIn("| Rank | Slug | Name | Site ID | Risk score | Max | Days scored | "
-                          "Top risk areas (avg points) |", md)
-            self.assertIn("| 1 | site-2001 | unknown (site 2001) | 2001 | 5.19 | 5.4 | 14 | "
-                          "HTTP 2.59, Memory 1.60, CPU 0.80 |", md)
-            for section in ("## Insufficient data", "## Caveats", "## How this was computed"):
-                self.assertIn(section, md)
-            self.assertIn("- site-2005 (unknown (site 2005)), site 2005: 8 scored days", md)
+        lines = md.splitlines()
+        self.assertEqual(lines[0], "---")
+        self.assertEqual(lines[1:3], ["customer: all", "generated_by: shs-risk-ranker"])
+        self.assertRegex(lines[3], r"^generated_at: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
+        self.assertEqual(lines[4:6], ["sources: [SHS daily score record type via Dev MCP]", "---"])
+        self.assertEqual(dt.datetime.fromisoformat(lines[3].split(": ", 1)[1]).utcoffset(), dt.timedelta(0))
+        self.assertIn("Current week: 2026-03-08 to 2026-03-14 (7 days). Previous week: 2026-03-01 to 2026-03-07.", md)
+        self.assertIn("Listed 4 sites: 2 High risk and 2 Medium risk, of 7 sites with at least 5 scored days", md)
+        self.assertIn("Classification settings (provisional): High score >= 7.0, Medium score >= 5.0, "
+                      "trend threshold 0.5. Score 7.0 or more: High risk, whatever the trend.", md)
+        self.assertIn("| Rank | Slug | Name | Site ID | Risk | Avg last 7 days | Avg previous 7 days | Change | Trend | "
+                      "Max | Days scored | Top risk areas (avg points) |", md)
+        self.assertIn("| 1 | site-2005 | unknown (site 2005) | 2005 | High | 7.70 | - | - | Unknown | 7.9 | 7 | "
+                      "HTTP 3.20, Exec Engine 2.50, Memory 2.00 |", md)
+        self.assertIn("| 2 | site-2007 | unknown (site 2007) | 2007 | High | 5.50 | 4.00 | +1.50 | Rising | 5.5 | 7 | "
+                      "Work Poller 3.00, Exec Engine 1.00, HTTP 0.50 |", md)
+        self.assertIn("| 3 | site-2001 | unknown (site 2001) | 2001 | Medium | 5.20 | 5.17 | +0.03 | Stable | 5.4 | 7 | "
+                      "HTTP 2.60, Memory 1.60, CPU 0.80 |", md)
+        self.assertIn("Low risk: 3 sites.", md)
+        self.assertIn("- site-2008 (unknown (site 2008)), site 2008: 3 scored days in the current week, "
+                      "0 in the previous week", md)
+        heads = ["## Customers", "## Low risk", "## Insufficient data", "## Caveats", "## How this was computed"]
+        pos = [md.index(h) for h in heads]
+        self.assertEqual(pos, sorted(pos))
 
     def test_json_camel_case_cli(self):
-        rows = [{"siteId": 3, "scoreDate": "2026-05-%02dT00:00:00Z" % (i + 1), "compositeScore": "4.0",
+        rows = [{"siteId": 3, "scoreDate": "2026-05-%02dT00:00:00Z" % (i + 1), "compositeScore": "6.0",
                  "scoreExplanation": EXPL} for i in range(10)]
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "run"
@@ -407,7 +666,7 @@ class CliTest(unittest.TestCase):
         self.assertIn("invalid choice", p.stderr)
 
     def test_multiple_json_files(self):
-        rows = [{"site_id": 4, "score_date": "2026-05-%02d" % (i + 1), "composite_score": 3.0,
+        rows = [{"site_id": 4, "score_date": "2026-05-%02d" % (i + 1), "composite_score": 6.0,
                  "score_explanation": EXPL} for i in range(10)]
         with tempfile.TemporaryDirectory() as tmp:
             p1 = write_json(tmp, {"rows": rows[:6]}, "part1.json")
@@ -417,7 +676,9 @@ class CliTest(unittest.TestCase):
             p = cli(["--source", "json", "--json", str(p1), str(p2), str(p3), "--out", str(out)])
             self.assertEqual(p.returncode, 0, p.stderr)
             doc = json.loads((out / rr.OUT_JSON).read_text(encoding="utf-8"))
-            self.assertEqual(doc["sites"][0]["days_present"], 10)
+            # Current week 05-04..05-10 (7 days), previous week 05-01..05-03 (3 days -> Unknown).
+            s = doc["sites"][0]
+            self.assertEqual((s["days_present"], s["prev_days_present"], s["trend"]), (7, 3, "Unknown"))
 
 
 class AgentDefinitionTest(unittest.TestCase):
@@ -466,6 +727,8 @@ class AgentDefinitionTest(unittest.TestCase):
         self.assertTrue(a["includeMcpJson"])
         self.assertEqual(a["model"], "auto")
         self.assertEqual(a["resources"], ["file://.kiro/steering/workflow.md", "file://.kiro/steering/conventions.md"])
+        self.assertIn("High and Medium risk customers, using the 7-day score and trend", a["description"])
+        self.assertNotIn("top 10", a["description"])
         for t in a["tools"]:
             self.assertNotRegex(t, r"(?i)insert|update|create|add|delete|publish|write.*record")
 
@@ -510,7 +773,8 @@ class AgentDefinitionTest(unittest.TestCase):
         text = self._prompt_path().read_text(encoding="utf-8")
         for needle in ("listRecordTypes", "listRecordTypeFields", "listRecordData", "work/shs_daily_rows.json",
                        "work/top-risk-customers.json", "log in again in the browser", "Never call write tools",
-                       "Never write outside `work/`", "stop and say which one", "follow every page"):
+                       "Never write outside `work/`", "stop and say which one", "follow every page",
+                       "`schema_version` is 3", "risk level", "trend"):
             self.assertIn(needle, text)
 
 

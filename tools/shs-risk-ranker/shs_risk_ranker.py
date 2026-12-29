@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""shs-risk-ranker (Agent 1): pick the top N customers by SHS (Site Health Score) risk.
+"""shs-risk-ranker (Agent 1): classify customers as High, Medium or Low SHS (Site Health Score) risk.
 
 Reads daily rows of the SHS daily score record type (a JSON file saved from
-Dev MCP record data, or a CSV export), ranks sites by their mean
-composite_score over a recent window, works out each site's top risk areas
-from score_explanation, and writes work/top-risk-customers.md (the hand-off
-for agents 2 and 3) and work/top-risk-customers.json (the same result,
-machine-readable).
+Dev MCP record data, or a CSV export). For each site it takes the mean
+composite_score over the last 7 days (the score) and over the 7 days before
+(for the trend), sets a risk level from the score level and the trend, works
+out the top risk areas from score_explanation, and writes
+work/top-risk-customers.md (the hand-off for agents 2 and 3, High and Medium
+risk sites) and work/top-risk-customers.json (the same result, machine-readable).
 
 Deterministic, Python 3.8+ standard library only. See README.md for details.
 """
@@ -29,7 +30,19 @@ OUT_JSON = "top-risk-customers.json"
 OUT_MD = "top-risk-customers.md"
 
 AGENT_NAME = "shs-risk-ranker"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+
+# Classification defaults. Provisional placeholders until the team defines them.
+DEFAULT_DAYS = 7
+DEFAULT_MIN_DAYS = 5
+DEFAULT_PREV_MIN_DAYS = 4
+DEFAULT_HIGH = 7.0
+DEFAULT_MEDIUM = 5.0
+DEFAULT_TREND_THRESHOLD = 0.5
+RISK_ORDER = {"High": 0, "Medium": 1, "Low": 2}
+CLASSIFICATION_NOTE = (
+    "The High and Medium score thresholds and the trend threshold are provisional placeholders, "
+    "not team-defined values. Change them with --high, --medium and --trend-threshold.")
 
 # Source names written to the front matter of the markdown hand-off.
 SOURCE_NAMES = {
@@ -68,6 +81,10 @@ CAVEATS = [
     "Work Poller limit in the score: on a day where every Work Poller thread reading is 0, every busy hour "
     "counts as 'at limit', which gives the full 1.6 Work Poller points on an idle day. "
     "High Work Poller points should be checked against the raw thread counts.",
+    "The risk thresholds (the High and Medium score levels and the trend threshold) are provisional "
+    "placeholders, not team-defined values.",
+    "The trend compares two 7-day averages (the last 7 days and the 7 days before, with the default --days). "
+    "One week can be noise, so a Rising or Falling trend is a reason to look closer, not proof of a lasting change.",
 ]
 
 
@@ -414,37 +431,102 @@ def load_customer_map(path):
 # --------------------------------------------------------------------------
 
 def _r(x, nd=2):
-    return None if x is None else round(x, nd)
+    return None if x is None else round(x, nd) + 0.0  # + 0.0 turns -0.0 into 0.0
 
 
 def _threshold_key(t):
     return f"{t:g}"
 
 
-def compute(rows, top_n=10, days=14, min_days=10, end_date=None, above=(5.0,), customer_map=None):
-    """Rank sites.
+def score_level(score, high=DEFAULT_HIGH, medium=DEFAULT_MEDIUM):
+    """High if score >= high, Medium if medium <= score < high, Low below medium."""
+    s = round(score, 9)  # removes float noise only; 2-dp rounding is for output
+    if s >= high:
+        return "High"
+    if s >= medium:
+        return "Medium"
+    return "Low"
 
-    Returns (window_start, window_end, ranked_top_n, insufficient, eligible_count).
+
+def trend_of(change, threshold=DEFAULT_TREND_THRESHOLD):
+    """Rising if change >= +threshold, Falling if change <= -threshold, else Stable. None -> Unknown."""
+    if change is None:
+        return "Unknown"
+    c = round(change, 9)
+    if c >= threshold:
+        return "Rising"
+    if c <= -threshold:
+        return "Falling"
+    return "Stable"
+
+
+def risk_level(level, trend):
+    """Final risk: a Rising trend moves Medium to High and Low to Medium. Trend never lowers a level."""
+    if level == "High":
+        return "High"
+    if trend == "Rising":
+        return "High" if level == "Medium" else "Medium"
+    return level
+
+
+def classification_rules(high=DEFAULT_HIGH, medium=DEFAULT_MEDIUM, trend_threshold=DEFAULT_TREND_THRESHOLD):
+    """The 3 risk rules and the trend definition in plain words."""
+    h, m, t = _num(high), _num(medium), _num(trend_threshold)
+    return [
+        f"Score {h} or more: High risk, whatever the trend.",
+        f"Score from {m} to below {h}: High risk if the trend is Rising, otherwise Medium.",
+        f"Score below {m}: Medium risk if the trend is Rising, otherwise Low.",
+        f"Trend: Rising if the score went up by {t} or more against the previous week, "
+        f"Falling if it went down by {t} or more, Stable otherwise. Unknown when the previous "
+        "week has too few scored days; then the score level alone decides.",
+    ]
+
+
+def _num(x):
+    """7.0 -> '7.0', 0.25 -> '0.25'."""
+    s = f"{x:g}"
+    return s if any(ch in s for ch in ".eni") else s + ".0"
+
+
+def _sid(x):
+    s = x["site_id"]
+    return (0, s, "") if isinstance(s, int) else (1, 0, str(s))
+
+
+def compute(rows, days=DEFAULT_DAYS, min_days=DEFAULT_MIN_DAYS, prev_min_days=DEFAULT_PREV_MIN_DAYS,
+            end_date=None, above=(5.0,), customer_map=None, high=DEFAULT_HIGH, medium=DEFAULT_MEDIUM,
+            trend_threshold=DEFAULT_TREND_THRESHOLD, top_n=None):
+    """Classify sites.
+
+    The current week is the `days` days ending at end_date; the previous week is the
+    `days` days before it. Returns a dict with the window dates, `sites` (High then
+    Medium risk, ranked, capped at top_n when given), `low_risk`, `insufficient` and `counts`.
     """
     customer_map = customer_map or {}
     if end_date is None:
         dates = [r["score_date"] for r in rows]
-        if not dates:
-            return None, None, [], [], 0
-        end_date = max(dates)
+        end_date = max(dates) if dates else None
+    if end_date is None:
+        return {"start": None, "end": None, "prev_start": None, "prev_end": None, "sites": [],
+                "low_risk": [], "insufficient": [], "counts": _counts([], [], 0, 0, 0)}
     start_date = end_date - dt.timedelta(days=days - 1)
+    prev_end = start_date - dt.timedelta(days=1)
+    prev_start = start_date - dt.timedelta(days=days)
 
     # One row per (site, date); a later duplicate replaces an earlier one.
     by_site = {}
     for r in rows:
-        if start_date <= r["score_date"] <= end_date:
+        if prev_start <= r["score_date"] <= end_date:
             by_site.setdefault(r["site_id"], {})[r["score_date"]] = r
 
-    ranked, insufficient = [], []
-    for site_id, day_rows in by_site.items():
-        scored = sorted((r for r in day_rows.values() if r["composite_score"] is not None),
+    classified, insufficient = [], []
+    for site_id, all_rows in by_site.items():
+        cur_rows = {d: r for d, r in all_rows.items() if d >= start_date}
+        prev_scored = [r["composite_score"] for d, r in all_rows.items()
+                       if d < start_date and r["composite_score"] is not None]
+        scored = sorted((r for r in cur_rows.values() if r["composite_score"] is not None),
                         key=lambda r: r["score_date"])
-        if len(scored) < min_days:
+        if not scored or len(scored) < min_days:
             slug, name = customer_identity(site_id, customer_map)
             insufficient.append({
                 "site_id": site_id,
@@ -452,30 +534,52 @@ def compute(rows, top_n=10, days=14, min_days=10, end_date=None, above=(5.0,), c
                 "name": name,
                 "customer_name": customer_map.get(site_id),
                 "days_present": len(scored),
-                "rows_in_window": len(day_rows),
+                "rows_in_window": len(cur_rows),
+                "prev_days_present": len(prev_scored),
                 "min_days_required": min_days,
             })
             continue
-        ranked.append(_site_stats(site_id, day_rows, scored, above, customer_map))
+        prev_mean = sum(prev_scored) / len(prev_scored) if prev_scored and len(prev_scored) >= prev_min_days else None
+        classified.append(_site_stats(site_id, cur_rows, scored, prev_mean, len(prev_scored), above, customer_map,
+                                      high, medium, trend_threshold))
 
-    def sid(x):
-        s = x["site_id"]
-        return (0, s, "") if isinstance(s, int) else (1, 0, str(s))
-
-    ranked.sort(key=lambda s: (-round(s["_mean"], 9), -s["max_score"], sid(s)))
-    eligible = len(ranked)
-    ranked = ranked[:top_n]
-    for i, s in enumerate(ranked, 1):
+    classified.sort(key=lambda s: (RISK_ORDER[s["risk_level"]], -round(s["_mean"], 9), -s["max_score"], _sid(s)))
+    listed = [s for s in classified if s["risk_level"] != "Low"]
+    n_high = sum(1 for s in listed if s["risk_level"] == "High")
+    n_medium = len(listed) - n_high
+    if top_n is not None:
+        listed = listed[:top_n]
+    for i, s in enumerate(listed, 1):
         s["rank"] = i
+    low = [{"site_id": s["site_id"], "slug": s["slug"], "name": s["name"], "score": s["score"], "trend": s["trend"]}
+           for s in classified if s["risk_level"] == "Low"]
+    for s in classified:
         del s["_mean"]
-    insufficient.sort(key=lambda s: (-s["days_present"], sid(s)))
-    return start_date, end_date, ranked, insufficient, eligible
+    insufficient.sort(key=lambda s: (-s["days_present"], _sid(s)))
+    return {"start": start_date, "end": end_date, "prev_start": prev_start, "prev_end": prev_end,
+            "sites": listed, "low_risk": low, "insufficient": insufficient,
+            "counts": _counts(listed, insufficient, n_high, n_medium, len(low))}
 
 
-def _site_stats(site_id, day_rows, scored, above, customer_map):
+def _counts(listed, insufficient, n_high, n_medium, n_low):
+    return {
+        "sites_in_window": n_high + n_medium + n_low + len(insufficient),
+        "sites_classified": n_high + n_medium + n_low,
+        "high_risk": n_high,
+        "medium_risk": n_medium,
+        "low_risk": n_low,
+        "sites_listed": len(listed),
+        "sites_insufficient": len(insufficient),
+    }
+
+
+def _site_stats(site_id, day_rows, scored, prev_mean, prev_days, above, customer_map, high, medium, trend_threshold):
     scores = [r["composite_score"] for r in scored]
     mean = sum(scores) / len(scores)
     latest = scored[-1]
+    change = None if prev_mean is None else mean - prev_mean
+    trend = trend_of(change, trend_threshold)
+    level = score_level(mean, high, medium)
 
     # Risk areas: average points per label over days that have an explanation.
     sums = {label: 0.0 for label in SIGNAL_LABELS}
@@ -512,13 +616,19 @@ def _site_stats(site_id, day_rows, scored, above, customer_map):
         "slug": slug,
         "name": name,
         "customer_name": customer_map.get(site_id),
-        "days_present": len(scored),
-        "rows_in_window": len(day_rows),
-        "mean_score": _r(mean),
-        "median_score": _r(statistics.median(scores)),
+        "risk_level": risk_level(level, trend),
+        "score_level": level,
+        "score": _r(mean),
+        "prev_score": _r(prev_mean),
+        "change": _r(change),
+        "trend": trend,
         "max_score": max(scores),
+        "median_score": _r(statistics.median(scores)),
         "latest_score": latest["composite_score"],
         "latest_date": latest["score_date"].isoformat(),
+        "days_present": len(scored),
+        "prev_days_present": prev_days,
+        "rows_in_window": len(day_rows),
         "days_above": {_threshold_key(t): sum(1 for s in scores if s > t) for t in above},
         "explanation_days": explained_days,
         "top_risk_areas": top3,
@@ -543,26 +653,37 @@ def _display_path(p):
         return str(p)
 
 
-def build_document(source, start, end, ranked, insufficient, eligible, params):
+def build_document(source, result, params):
+    def iso(d):
+        return d.isoformat() if d else None
+
     return {
         "agent": AGENT_NAME,
         "schema_version": SCHEMA_VERSION,
         "generated_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
         "source": source,
         "window": {
-            "start_date": start.isoformat() if start else None,
-            "end_date": end.isoformat() if end else None,
+            "start_date": iso(result["start"]),
+            "end_date": iso(result["end"]),
             "days": params["days"],
+            "previous_start_date": iso(result["prev_start"]),
+            "previous_end_date": iso(result["prev_end"]),
+        },
+        "classification": {
+            "high": params["high"],
+            "medium": params["medium"],
+            "trend_threshold": params["trend_threshold"],
+            "days": params["days"],
+            "min_days": params["min_days"],
+            "prev_min_days": params["prev_min_days"],
+            "rules": classification_rules(params["high"], params["medium"], params["trend_threshold"]),
+            "note": CLASSIFICATION_NOTE,
         },
         "parameters": params,
-        "counts": {
-            "sites_in_window": eligible + len(insufficient),
-            "sites_eligible": eligible,
-            "sites_ranked": len(ranked),
-            "sites_insufficient": len(insufficient),
-        },
-        "sites": ranked,
-        "insufficient_data": insufficient,
+        "counts": result["counts"],
+        "sites": result["sites"],
+        "low_risk": result["low_risk"],
+        "insufficient_data": result["insufficient"],
         "caveats": CAVEATS,
     }
 
@@ -577,7 +698,8 @@ def _cell(text):
 
 
 def render_markdown(doc):
-    w, p = doc["window"], doc["parameters"]
+    w, p, c, k = doc["window"], doc["parameters"], doc["counts"], doc["classification"]
+    d = w["days"]
     source_name = SOURCE_NAMES.get(doc["source"]["type"], doc["source"]["type"])
     lines = [
         "---",
@@ -589,49 +711,71 @@ def render_markdown(doc):
         "",
         "# Top risk customers (SHS)",
         "",
-        f"Window: {w['start_date']} to {w['end_date']} ({w['days']} days). "
-        f"Ranked {doc['counts']['sites_ranked']} of {doc['counts']['sites_eligible']} sites with at least "
-        f"{p['min_days']} scored days (top {p['top_n']} requested).",
+        f"Current week: {w['start_date']} to {w['end_date']} ({w['days']} days). "
+        f"Previous week: {w['previous_start_date']} to {w['previous_end_date']}.",
         "",
-        "Risk score is the 14-day mean of the daily SHS composite score (higher means more risk). "
-        "Risk areas are the signals with the highest average points in score_explanation, "
-        "before the traffic and automation multipliers.",
+        f"Listed {c['sites_listed']} sites: {c['high_risk']} High risk and {c['medium_risk']} Medium risk, "
+        f"of {c['sites_classified']} sites with at least {p['min_days']} scored days in the current week."
+        + (f" The list is capped at {p['top_n']} sites (--top)." if p["top_n"] is not None else ""),
+        "",
+        f"Classification settings (provisional): High score >= {_num(k['high'])}, "
+        f"Medium score >= {_num(k['medium'])}, trend threshold {_num(k['trend_threshold'])}. "
+        + " ".join(k["rules"]),
+        "",
+        f"Avg last {d} days is the mean daily SHS composite score over the current week (higher means more risk). "
+        f"Change is that average minus the average of the previous {d} days. Risk areas are the signals with "
+        "the highest average points in score_explanation over the current week, before the traffic and "
+        "automation multipliers.",
         "",
         "## Customers",
         "",
     ]
     if doc["sites"]:
-        lines.append("| Rank | Slug | Name | Site ID | Risk score | Max | Days scored | Top risk areas (avg points) |")
-        lines.append("|---|---|---|---|---|---|---|---|")
+        lines.append(f"| Rank | Slug | Name | Site ID | Risk | Avg last {d} days | Avg previous {d} days | Change | "
+                     "Trend | Max | Days scored | Top risk areas (avg points) |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
         for s in doc["sites"]:
             areas = ", ".join(f"{a['label']} {a['avg_points']:.2f}" for a in s["top_risk_areas"]) or "-"
+            prev = "-" if s["prev_score"] is None else f"{s['prev_score']:.2f}"
+            change = "-" if s["change"] is None else f"{s['change']:+.2f}"
             lines.append(
                 f"| {s['rank']} | {_cell(s['slug'])} | {_cell(s['name'])} | {_cell(s['site_id'])} | "
-                f"{s['mean_score']:.2f} | {_fmt(s['max_score'])} | {s['days_present']} | {areas} |"
+                f"{s['risk_level']} | {s['score']:.2f} | {prev} | {change} | {s['trend']} | "
+                f"{_fmt(s['max_score'])} | {s['days_present']} | {areas} |"
             )
     else:
-        lines.append("No site met the coverage rule in this window.")
+        lines.append("No site is High or Medium risk in this window.")
+
+    n_low = c["low_risk"]
+    lines += ["", "## Low risk", "",
+              f"Low risk: {n_low} site{'' if n_low == 1 else 's'}. They are not listed here; "
+              f"see low_risk in {OUT_JSON}."]
 
     lines += ["", "## Insufficient data", ""]
     if doc["insufficient_data"]:
-        lines.append(f"Sites with rows in the window but fewer than {p['min_days']} scored days. They are not ranked.")
+        lines.append(f"Sites with rows in the last {2 * d} days but fewer than {p['min_days']} scored days in the "
+                     "current week. They are not classified.")
         lines.append("")
         for s in doc["insufficient_data"]:
-            lines.append(f"- {s['slug']} ({s['name']}), site {s['site_id']}: {s['days_present']} scored days, "
-                         f"{s['rows_in_window']} rows in window")
+            lines.append(f"- {s['slug']} ({s['name']}), site {s['site_id']}: {s['days_present']} scored days in "
+                         f"the current week, {s['prev_days_present']} in the previous week")
     else:
         lines.append("None.")
 
-    lines += ["", "## Caveats", ""] + [f"- {c}" for c in doc["caveats"]]
+    lines += ["", "## Caveats", ""] + [f"- {x}" for x in doc["caveats"]]
     lines += [
         "", "## How this was computed", "",
-        f"{AGENT_NAME} read daily SHS score rows ({source_name}) for the {w['days']} days ending "
-        f"{w['end_date']}. Sites with fewer than {p['min_days']} days that have a composite score were set "
-        "aside as insufficient data. The rest were sorted by their mean daily composite score, then by "
-        "maximum score, then by site_id, and the top ones kept. Top risk areas are the three signals with "
-        "the highest average points, parsed from score_explanation over the days that have one; a signal "
-        "missing on a day counts as 0 and signals with 0 average points are not listed. Customer slug and "
-        "name come from the site-to-customer map when it has the site, otherwise site-<site_id>. "
+        f"{AGENT_NAME} read daily SHS score rows ({source_name}) for the {2 * d} days ending {w['end_date']}: "
+        f"the current week (last {d} days) and the previous week ({d} days before). Sites with fewer than "
+        f"{p['min_days']} days that have a composite score in the current week were set aside as insufficient "
+        f"data. For the rest, the score is the mean daily composite score over the current week and the change "
+        f"is the score minus the previous week's mean. The trend is Unknown when the previous week has fewer "
+        f"than {p['prev_min_days']} scored days. The score level and the trend set the risk level with the rules "
+        "above. High and Medium risk sites are listed, High first, then by score, then by maximum score, then "
+        "by site_id. Top risk areas are the three signals with the highest average points, parsed from "
+        "score_explanation over the current-week days that have one; a signal missing on a day counts as 0 "
+        "and signals with 0 average points are not listed. Customer slug and name come from the "
+        "site-to-customer map when it has the site, otherwise site-<site_id>. "
         f"Full numbers are in {OUT_JSON}.",
         "",
     ]
@@ -671,7 +815,8 @@ def run_self_test():
 # --------------------------------------------------------------------------
 
 def _parse_args(argv):
-    ap = argparse.ArgumentParser(description="shs-risk-ranker: top N SHS risk customers over a recent window.")
+    ap = argparse.ArgumentParser(
+        description="shs-risk-ranker: High, Medium and Low SHS risk customers from the 7-day score and trend.")
     ap.add_argument("--self-test", action="store_true",
                     help="run the bundled tests on synthetic data and exit")
     ap.add_argument("--source", choices=["json", "csv"],
@@ -683,11 +828,25 @@ def _parse_args(argv):
                     help="map input field names to ranker names, e.g. "
                          "site_id=siteId,score_date=scoreDate,composite_score=compositeScore,"
                          "score_explanation=scoreExplanation")
-    ap.add_argument("--top", type=int, default=10, help="number of sites to rank (default 10)")
-    ap.add_argument("--days", type=int, default=14, help="window length in days (default 14)")
-    ap.add_argument("--min-days", type=int, default=10,
-                    help="minimum scored days in the window for a site to be ranked (default 10)")
-    ap.add_argument("--end-date", help="last day of the window, YYYY-MM-DD (default: latest score_date)")
+    ap.add_argument("--top", type=int, default=None,
+                    help="optional cap on the number of High and Medium sites listed (default: no cap)")
+    ap.add_argument("--days", type=int, default=DEFAULT_DAYS,
+                    help=f"length of the current week and of the previous week, in days (default {DEFAULT_DAYS})")
+    ap.add_argument("--min-days", type=int, default=DEFAULT_MIN_DAYS,
+                    help="minimum scored days in the current week for a site to be classified "
+                         f"(default {DEFAULT_MIN_DAYS})")
+    ap.add_argument("--prev-min-days", type=int, default=DEFAULT_PREV_MIN_DAYS,
+                    help="minimum scored days in the previous week for a trend; else the trend is Unknown "
+                         f"(default {DEFAULT_PREV_MIN_DAYS})")
+    ap.add_argument("--high", type=float, default=DEFAULT_HIGH,
+                    help=f"score at or above which the score level is High (default {DEFAULT_HIGH:g}, provisional)")
+    ap.add_argument("--medium", type=float, default=DEFAULT_MEDIUM,
+                    help=f"score at or above which the score level is Medium (default {DEFAULT_MEDIUM:g}, "
+                         "provisional)")
+    ap.add_argument("--trend-threshold", type=float, default=DEFAULT_TREND_THRESHOLD,
+                    help="change at or beyond which the trend is Rising or Falling "
+                         f"(default {DEFAULT_TREND_THRESHOLD:g}, provisional)")
+    ap.add_argument("--end-date", help="last day of the current week, YYYY-MM-DD (default: latest score_date)")
     ap.add_argument("--above", default="5.0",
                     help="comma-separated score thresholds for 'days above' counts (default 5.0)")
     ap.add_argument("--customer-map",
@@ -703,10 +862,16 @@ def _parse_args(argv):
         ap.error("--json is required with --source json")
     if a.source == "csv" and not a.csv:
         ap.error("--csv is required with --source csv")
-    if a.top < 1 or a.days < 1 or a.min_days < 0:
-        ap.error("--top and --days must be >= 1, --min-days >= 0")
+    if (a.top is not None and a.top < 1) or a.days < 1 or a.min_days < 0 or a.prev_min_days < 0:
+        ap.error("--top and --days must be >= 1, --min-days and --prev-min-days >= 0")
     if a.min_days > a.days:
         ap.error("--min-days cannot be larger than --days")
+    if a.prev_min_days > a.days:
+        ap.error("--prev-min-days cannot be larger than --days")
+    if not a.medium < a.high:
+        ap.error(f"--medium ({a.medium:g}) must be lower than --high ({a.high:g})")
+    if not a.trend_threshold >= 0:
+        ap.error(f"--trend-threshold must be 0 or more, got {a.trend_threshold:g}")
     try:
         a.end_date = dt.date.fromisoformat(a.end_date) if a.end_date else None
     except ValueError:
@@ -738,28 +903,36 @@ def main(argv=None):
             raise RankerError(f"No usable rows in the {a.source} input (0 rows with a site_id and score_date). "
                               "Nothing to rank.")
 
-        start, end, ranked, insufficient, eligible = compute(
-            rows, top_n=a.top, days=a.days, min_days=a.min_days, end_date=a.end_date,
-            above=a.above, customer_map=cmap)
+        result = compute(
+            rows, days=a.days, min_days=a.min_days, prev_min_days=a.prev_min_days, end_date=a.end_date,
+            above=a.above, customer_map=cmap, high=a.high, medium=a.medium,
+            trend_threshold=a.trend_threshold, top_n=a.top)
 
         params = {
-            "top_n": a.top, "days": a.days, "min_days": a.min_days,
+            "top_n": a.top, "days": a.days, "min_days": a.min_days, "prev_min_days": a.prev_min_days,
+            "high": a.high, "medium": a.medium, "trend_threshold": a.trend_threshold,
             "end_date_given": a.end_date.isoformat() if a.end_date else None,
             "above": a.above, "customer_map": _display_path(cmap_path) if cmap_path else None,
         }
-        doc = build_document(source, start, end, ranked, insufficient, eligible, params)
+        doc = build_document(source, result, params)
         out = Path(a.out) if a.out else DEFAULT_OUT_DIR
         jp, mp = write_outputs(doc, out)
     except RankerError as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
 
-    print(f"Window {start} to {end}: {eligible} eligible, {len(insufficient)} insufficient.")
-    if not ranked:
-        print("WARNING: no site had enough scored days in the window; nothing was ranked.", file=sys.stderr)
-    for s in ranked:
-        print(f"  {s['rank']:>2}. {s['slug']}  site {s['site_id']}  mean {s['mean_score']:.2f}  "
-              f"max {_fmt(s['max_score'])}")
+    c = result["counts"]
+    print(f"Current week {result['start']} to {result['end']}, previous week {result['prev_start']} to "
+          f"{result['prev_end']}: {c['high_risk']} High, {c['medium_risk']} Medium, {c['low_risk']} Low, "
+          f"{c['sites_insufficient']} insufficient.")
+    if not c["sites_classified"]:
+        print("WARNING: no site had enough scored days in the current week; nothing was classified.",
+              file=sys.stderr)
+    for s in result["sites"]:
+        prev = "-" if s["prev_score"] is None else f"{s['prev_score']:.2f}"
+        change = "-" if s["change"] is None else f"{s['change']:+.2f}"
+        print(f"  {s['rank']:>2}. {s['risk_level']:<6} {s['slug']}  site {s['site_id']}  avg {s['score']:.2f}  "
+              f"prev {prev}  change {change}  {s['trend']}")
     print(f"Wrote {jp}")
     print(f"Wrote {mp}")
     return 0

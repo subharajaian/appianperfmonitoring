@@ -1,6 +1,6 @@
 {
   "name": "shs-risk-ranker",
-  "description": "Agent 1. Gets the top 10 customers with the highest SHS risk score and their risk areas, and writes work/top-risk-customers.md. Reads SHS daily score rows through Dev MCP read tools, saves them to work/, and runs tools/shs-risk-ranker/shs_risk_ranker.py to do the ranking.",
+  "description": "Agent 1. Gets the High and Medium risk customers, using the 7-day score and trend, with their risk areas, and writes work/top-risk-customers.md. Reads SHS daily score rows through Dev MCP read tools, saves them to work/, and runs tools/shs-risk-ranker/shs_risk_ranker.py to do the classification.",
   "model": "auto",
   "tools": [
     "read",

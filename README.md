@@ -10,7 +10,7 @@ Source design: `docs/SHS Agent Workflow Diagram.docx`. Diagram and details: `doc
 
 | # | Agent | Job | Output |
 |---|---|---|---|
-| 1 | `shs-risk-ranker` | Get the top 10 customers by risk score, with risk areas | `work/top-risk-customers.md` |
+| 1 | `shs-risk-ranker` | Read SHS daily scores through Dev MCP (read tools only), run `tools/shs-risk-ranker/shs_risk_ranker.py` to get the High and Medium risk customers (7-day score and trend), with risk areas | `work/top-risk-customers.md` |
 | 2 | `shs-evidence-collector` | Call Grafana MCP / AMP, pull evidence per customer | `customers/<customer>/evidence/` |
 | 3 | `shs-healthcheck-analyst` | Call the Health Check API, write the analysis | `customers/<customer>/healthcheck-analysis.md` |
 | 4 | `shs-report-publisher` | Consolidate, build the report, upload to Appian, start architect approval | `customers/<customer>/report.md` |
@@ -21,9 +21,11 @@ Source design: `docs/SHS Agent Workflow Diagram.docx`. Diagram and details: `doc
 
 ```
 .kiro/agents/      one JSON per agent
+.kiro/prompts/     long agent prompts referenced from the agent JSON (shs-risk-ranker.md)
 .kiro/steering/    workflow.md and conventions.md (always loaded)
 .kiro/settings/    mcp.json (placeholders, no secrets)
 docs/              source design and workflow diagram
+tools/             scripts the agents run (tools/shs-risk-ranker/: agent 1 ranking script and tests)
 work/              temporary hand-off files (contents gitignored)
 customers/         per-customer output (contents gitignored)
 ```

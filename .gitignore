@@ -3,6 +3,9 @@
 !/customers/.gitkeep
 /work/*
 !/work/.gitkeep
+# Python caches
+__pycache__/
+*.pyc
 # Credentials
 .env
 *.local.json

@@ -101,14 +101,17 @@ not want sample output lying around.
    |---|---|---|---|---|
    | High (score >= 7.0) | High | High | High | High |
    | Medium (5.0 <= score < 7.0) | High | Medium | Medium | Medium |
-   | Low (score < 5.0) | Medium | Low | Low | Low |
+   | Low, 4.0 <= score < 5.0 | Medium | Low | Low | Low |
+   | Low, score < 4.0 | Low | Low | Low | Low |
 
    In words:
    - Score 7.0 or more: High risk, whatever the trend.
    - Score from 5.0 to below 7.0: High risk if the trend is Rising, otherwise Medium.
-   - Score below 5.0: Medium risk if the trend is Rising, otherwise Low.
+   - Score below 5.0: Medium risk if the trend is Rising and the score is 4.0 or more, otherwise Low.
 
-   A trend can raise a level by one step. It never lowers a level.
+   4.0 is the rising floor (`--rising-floor`). Without it, a very low score that rises a little
+   (for example 1.26 to 1.79) would be labelled Medium risk. A trend can raise a level by one
+   step. It never lowers a level.
 7. Order: all High and Medium risk sites are listed, High first, then Medium. Within a level:
    score (high first), then max score (high first), then `site_id` (low first). The rank is the
    position in that list. There is no top-N cap unless you pass `--top`.
@@ -118,8 +121,8 @@ not want sample output lying around.
 9. Days above: the number of current-week scored days strictly above each `--above` threshold
    (default 5.0).
 
-The thresholds 7.0, 5.0 and 0.5 are provisional placeholders, not team-defined values. Change
-them with `--high`, `--medium` and `--trend-threshold`. The 7-day week follows the PB&RD
+The thresholds 7.0, 5.0, 0.5 and 4.0 are provisional placeholders, not team-defined values. Change
+them with `--high`, `--medium`, `--trend-threshold` and `--rising-floor`. The 7-day week follows the PB&RD
 Automation V2 Phase 2 design (weekly trigger, metrics for up to 7 days, 2 weeks of input data).
 
 ## Customer slug and name
@@ -148,6 +151,7 @@ optional CSV with columns `site_id,customer_name`:
 | `--high` | 7.0 (provisional) | score at or above which the score level is High |
 | `--medium` | 5.0 (provisional) | score at or above which the score level is Medium; must be lower than `--high` |
 | `--trend-threshold` | 0.5 (provisional) | change at or beyond which the trend is Rising or Falling; 0 or more |
+| `--rising-floor` | 4.0 (provisional) | lowest score at which a Low-level site with a Rising trend becomes Medium; 0 or more and at most `--medium` |
 | `--top` | no cap | optional cap on the number of High and Medium sites listed |
 | `--end-date` | latest `score_date` in the data | last day of the current week, `YYYY-MM-DD` |
 | `--above` | `5.0` | thresholds for the "days above" counts in the JSON, comma-separated |
@@ -155,7 +159,7 @@ optional CSV with columns `site_id,customer_name`:
 | `--out` | `work/` at the repo root | output folder; files there are overwritten |
 
 Invalid settings (for example `--medium` not lower than `--high`, a negative `--trend-threshold`,
-or `--min-days` larger than `--days`) stop the script with exit code 2 and a message.
+a `--rising-floor` below 0 or above `--medium`, or `--min-days` larger than `--days`) stop the script with exit code 2 and a message.
 
 The agent always runs the script without `--out` and without the classification options, so it
 uses the defaults and its output lands in `work/`.
@@ -205,7 +209,7 @@ sources: [SHS daily score record type via Dev MCP]
 `--source csv` the source reads `SHS daily score CSV export`. Then:
 
 - The current and previous week, the counts, and a "Classification settings (provisional)" line
-  with the High, Medium and trend thresholds and the 3 rules in plain words.
+  with the High, Medium and trend thresholds, the rising floor, and the 3 rules in plain words.
 - **Customers**: one row per High or Medium risk customer, with these columns: Rank, Slug, Name,
   Site ID, Risk, Avg last 7 days, Avg previous 7 days, Change, Trend, Max, Days scored, and Top
   risk areas (avg points). Numbers have 2 decimals; a missing previous average or change shows `-`.
@@ -222,8 +226,8 @@ sources: [SHS daily score record type via Dev MCP]
 | `agent`, `schema_version`, `generated_at` | `"shs-risk-ranker"`, `3`, UTC time |
 | `source` | `type` (`json` or `csv`), `name`, `path`, and `fields` (ranker name -> input field name) |
 | `window` | `start_date`, `end_date`, `days` (the current week), `previous_start_date`, `previous_end_date` |
-| `classification` | `high`, `medium`, `trend_threshold`, `days`, `min_days`, `prev_min_days`, `rules` (plain words), `note` (the thresholds are provisional placeholders) |
-| `parameters` | `top_n` (null = no cap), `days`, `min_days`, `prev_min_days`, `high`, `medium`, `trend_threshold`, `end_date_given`, `above`, `customer_map` |
+| `classification` | `high`, `medium`, `trend_threshold`, `rising_floor`, `days`, `min_days`, `prev_min_days`, `rules` (plain words), `note` (the thresholds are provisional placeholders) |
+| `parameters` | `top_n` (null = no cap), `days`, `min_days`, `prev_min_days`, `high`, `medium`, `trend_threshold`, `rising_floor`, `end_date_given`, `above`, `customer_map` |
 | `counts` | `sites_in_window`, `sites_classified`, `high_risk`, `medium_risk`, `low_risk`, `sites_listed`, `sites_insufficient` |
 | `sites[]` | High then Medium risk customers, rank 1 first (see below) |
 | `low_risk[]` | `site_id`, `slug`, `name`, `score`, `trend`; ordered by score, then max, then `site_id` |
@@ -242,6 +246,8 @@ and `trend` is for the current week.
 
 Schema version 3 replaces version 2: `mean_score` became `score`, the 14-day window became two
 7-day weeks, the top-10 cap is gone, and `sites_eligible`/`sites_ranked` became the risk-level counts.
+`rising_floor` was later added to `classification` and `parameters`. It is a new field only, so the
+schema version stays 3; readers that ignore unknown fields are not affected.
 
 ## Troubleshooting
 
@@ -252,7 +258,7 @@ Schema version 3 replaces version 2: `mean_score` became `score`, the 14-day win
 | Wrong record type | odd field names, or no scores | Tell the agent the right record type name. It asks when unsure. |
 | 0 rows | `ERROR: ... has 0 rows. Nothing to rank.` or the agent stops after reading | Check the record type, the date range, and that SHS data is loaded. |
 | Many sites with trend Unknown | `prev_days_present` below 4 | The previous week has gaps. Read more days, or check that SHS data is loaded for that week. |
-| Bad classification option | `error: --medium (...) must be lower than --high (...)` and exit code 2 | Fix the option values. |
+| Bad classification option | `error: --medium (...) must be lower than --high (...)` or `error: --rising-floor (...) cannot be higher than --medium (...)`, and exit code 2 | Fix the option values. |
 | Login expired | Dev MCP auth, 401 or session errors | Log in again in the browser window Dev MCP opens, then let the agent retry. |
 | `python` not found | shell says the command is not found (on Windows it may open the Microsoft Store) | Use `python3`, or install Python 3.8+ and add it to PATH. |
 | Agent cannot call the tools | tool not found for `@devmcp/...` | Check that the Dev MCP key in `.kiro/settings/mcp.json` is `devmcp`. |
@@ -279,7 +285,8 @@ Exit codes: 0 = success, 2 = input or setup problem (message starts with `ERROR:
 
 ## What is and is not tested
 
-- Tested (unit tests, synthetic data): all 9 score level x trend cells plus Unknown, the
+- Tested (unit tests, synthetic data): all 9 score level x trend cells plus Unknown, Low + Rising
+  above, exactly at and below the rising floor, a custom `--rising-floor`, the
   boundaries exactly at the High and Medium levels and at +/- the trend threshold, current-week
   coverage, the Unknown trend, the order (High before Medium, then score, max, site_id), the
   Low risk count and array, `--top`, invalid settings, the schema v3 fields, risk areas, JSON/CSV

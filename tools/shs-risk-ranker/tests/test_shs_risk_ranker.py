@@ -124,9 +124,46 @@ class ClassificationRulesTest(unittest.TestCase):
         ("High", "Unknown"): "High", ("Medium", "Unknown"): "Medium", ("Low", "Unknown"): "Low",
     }
 
+    SCORE = {"High": 8.0, "Medium": 6.0, "Low": 4.5}  # a score at each level; the Low one is above the floor
+
     def test_risk_level_function(self):
         for (level, trend), want in self.MATRIX.items():
-            self.assertEqual(rr.risk_level(level, trend), want, (level, trend))
+            self.assertEqual(rr.risk_level(level, trend, self.SCORE[level]), want, (level, trend))
+
+    def test_low_rising_floor(self):
+        # Low + Rising is Medium only when the score is at least the rising floor (default 4.0, >= semantics).
+        self.assertEqual(rr.DEFAULT_RISING_FLOOR, 4.0)
+        self.assertEqual(rr.risk_level("Low", "Rising", 4.5), "Medium")
+        self.assertEqual(rr.risk_level("Low", "Rising", 4.0), "Medium")
+        self.assertEqual(rr.risk_level("Low", "Rising", 3.99), "Low")
+        self.assertEqual(rr.risk_level("Low", "Rising", 1.79), "Low")
+        for trend in ("Stable", "Falling", "Unknown"):
+            self.assertEqual(rr.risk_level("Low", trend, 4.5), "Low", trend)
+        # The floor never affects the High and Medium levels.
+        self.assertEqual(rr.risk_level("Medium", "Rising", 5.0, rising_floor=5.0), "High")
+        self.assertEqual(rr.risk_level("High", "Stable", 7.0, rising_floor=5.0), "High")
+        # Through compute: above, exactly at and below the floor.
+        s, _ = one([4.5] * 7, [3.5] * 7)
+        self.assertEqual((s["score_level"], s["trend"], s["risk_level"]), ("Low", "Rising", "Medium"))
+        s, _ = one([4.0] * 7, [3.0] * 7)
+        self.assertEqual((s["score"], s["trend"], s["risk_level"]), (4.0, "Rising", "Medium"))
+        s, _ = one([3.9, 4.1, 4.0, 4.0, 4.0, 3.95, 4.05], [3.0] * 7)  # mean 4.0 with float noise
+        self.assertEqual(s["risk_level"], "Medium")
+        s, res = one([3.99] * 7, [3.0] * 7)
+        self.assertEqual((s["trend"], res["sites"], res["counts"]["low_risk"]), ("Rising", [], 1))
+        s, res = one([1.79] * 7, [1.26] * 7)
+        self.assertEqual((s["trend"], res["counts"]["low_risk"], res["counts"]["medium_risk"]), ("Rising", 1, 0))
+
+    def test_custom_rising_floor(self):
+        s, res = one([3.5] * 7, [2.5] * 7, rising_floor=3.0)
+        self.assertEqual((s["trend"], s["risk_level"]), ("Rising", "Medium"))
+        s, res = one([4.5] * 7, [3.5] * 7, rising_floor=4.8)
+        self.assertEqual((s["trend"], res["counts"]["low_risk"]), ("Rising", 1))
+        s, _ = one([2.0] * 7, [1.0] * 7, rising_floor=0.0)
+        self.assertEqual(s["risk_level"], "Medium")
+        s, _ = one([4.5] * 7, [3.5] * 7, rising_floor=5.0)  # F = M: Low + Rising is never Medium
+        self.assertEqual(s["trend"], "Rising")
+        self.assertEqual(rr.compute(site_rows(1, [4.5] * 7, [3.5] * 7), rising_floor=5.0)["counts"]["low_risk"], 1)
 
     def test_trend_never_lowers_a_level(self):
         order = {"High": 0, "Medium": 1, "Low": 2}
@@ -143,6 +180,7 @@ class ClassificationRulesTest(unittest.TestCase):
             (6.0, 6.0, "Medium", "Stable", "Medium"),
             (6.0, 7.0, "Medium", "Falling", "Medium"),
             (4.0, 3.0, "Low", "Rising", "Medium"),
+            (3.0, 2.0, "Low", "Rising", "Low"),  # below the rising floor (4.0)
             (4.0, 4.0, "Low", "Stable", "Low"),
             (4.0, 5.0, "Low", "Falling", "Low"),
             (8.0, None, "High", "Unknown", "High"),
@@ -192,7 +230,7 @@ class ClassificationRulesTest(unittest.TestCase):
         s, _ = one([6.0] * 7, [6.5] * 7)
         self.assertEqual((s["change"], s["trend"], s["risk_level"]), (-0.5, "Falling", "Medium"))
         # Float noise: 2.2 - 1.7 is 0.4999999999999998 in floating point; it still counts as +0.5.
-        s, _ = one([2.2] * 7, [1.7] * 7)
+        s, _ = one([2.2] * 7, [1.7] * 7, rising_floor=2.0)
         self.assertEqual((s["trend"], s["risk_level"]), ("Rising", "Medium"))
         s, res = one([1.8] * 7, [2.3] * 7)
         self.assertEqual(s["trend"], "Falling")
@@ -208,9 +246,12 @@ class ClassificationRulesTest(unittest.TestCase):
         self.assertEqual(rules[:3], [
             "Score 7.0 or more: High risk, whatever the trend.",
             "Score from 5.0 to below 7.0: High risk if the trend is Rising, otherwise Medium.",
-            "Score below 5.0: Medium risk if the trend is Rising, otherwise Low.",
+            "Score below 5.0: Medium risk if the trend is Rising and the score is 4.0 or more, otherwise Low.",
         ])
         self.assertIn("0.5 or more", rules[3])
+        self.assertEqual(rr.classification_rules(rising_floor=3.5)[2],
+                         "Score below 5.0: Medium risk if the trend is Rising and the score is 3.5 or more, "
+                         "otherwise Low.")
 
 
 class CoverageTest(unittest.TestCase):
@@ -501,6 +542,10 @@ class CliTest(unittest.TestCase):
         for extra, needle in ((["--medium", "7", "--high", "7"], "--medium (7) must be lower than --high (7)"),
                               (["--medium", "8"], "--medium (8) must be lower than --high (7)"),
                               (["--trend-threshold", "-0.1"], "--trend-threshold must be 0 or more"),
+                              (["--rising-floor", "5.5"], "--rising-floor (5.5) cannot be higher than --medium (5)"),
+                              (["--rising-floor", "6", "--medium", "5.9"],
+                               "--rising-floor (6) cannot be higher than --medium (5.9)"),
+                              (["--rising-floor", "-1"], "--rising-floor must be 0 or more"),
                               (["--min-days", "8"], "--min-days cannot be larger than --days"),
                               (["--prev-min-days", "8"], "--prev-min-days cannot be larger than --days"),
                               (["--top", "0"], "--top and --days must be >= 1")):
@@ -555,9 +600,11 @@ class CliTest(unittest.TestCase):
         self.assertEqual(doc["window"], {"start_date": "2026-03-08", "end_date": "2026-03-14", "days": 7,
                                          "previous_start_date": "2026-03-01", "previous_end_date": "2026-03-07"})
         k = doc["classification"]
-        self.assertEqual({x: k[x] for x in ("high", "medium", "trend_threshold", "days", "min_days", "prev_min_days")},
-                         {"high": 7.0, "medium": 5.0, "trend_threshold": 0.5, "days": 7, "min_days": 5,
-                          "prev_min_days": 4})
+        self.assertEqual({x: k[x] for x in ("high", "medium", "trend_threshold", "rising_floor", "days", "min_days",
+                                            "prev_min_days")},
+                         {"high": 7.0, "medium": 5.0, "trend_threshold": 0.5, "rising_floor": 4.0, "days": 7,
+                          "min_days": 5, "prev_min_days": 4})
+        self.assertEqual(doc["parameters"]["rising_floor"], 4.0)
         self.assertEqual(k["rules"], rr.classification_rules())
         self.assertIn("provisional placeholders, not team-defined", k["note"])
         self.assertIsNone(doc["parameters"]["top_n"])
@@ -585,7 +632,9 @@ class CliTest(unittest.TestCase):
         self.assertIn("Current week: 2026-03-08 to 2026-03-14 (7 days). Previous week: 2026-03-01 to 2026-03-07.", md)
         self.assertIn("Listed 4 sites: 2 High risk and 2 Medium risk, of 7 sites with at least 5 scored days", md)
         self.assertIn("Classification settings (provisional): High score >= 7.0, Medium score >= 5.0, "
-                      "trend threshold 0.5. Score 7.0 or more: High risk, whatever the trend.", md)
+                      "trend threshold 0.5, rising floor 4.0. Score 7.0 or more: High risk, whatever the trend.", md)
+        self.assertIn("Score below 5.0: Medium risk if the trend is Rising and the score is 4.0 or more, "
+                      "otherwise Low.", md)
         self.assertIn("| Rank | Slug | Name | Site ID | Risk | Avg last 7 days | Avg previous 7 days | Change | Trend | "
                       "Max | Days scored | Top risk areas (avg points) |", md)
         self.assertIn("| 1 | site-2005 | unknown (site 2005) | 2005 | High | 7.70 | - | - | Unknown | 7.9 | 7 | "

@@ -39,10 +39,12 @@ DEFAULT_PREV_MIN_DAYS = 4
 DEFAULT_HIGH = 7.0
 DEFAULT_MEDIUM = 5.0
 DEFAULT_TREND_THRESHOLD = 0.5
+DEFAULT_RISING_FLOOR = 4.0
 RISK_ORDER = {"High": 0, "Medium": 1, "Low": 2}
 CLASSIFICATION_NOTE = (
-    "The High and Medium score thresholds and the trend threshold are provisional placeholders, "
-    "not team-defined values. Change them with --high, --medium and --trend-threshold.")
+    "The High and Medium score thresholds, the trend threshold and the rising floor are provisional "
+    "placeholders, not team-defined values. Change them with --high, --medium, --trend-threshold "
+    "and --rising-floor.")
 
 # Source names written to the front matter of the markdown hand-off.
 SOURCE_NAMES = {
@@ -81,8 +83,8 @@ CAVEATS = [
     "Work Poller limit in the score: on a day where every Work Poller thread reading is 0, every busy hour "
     "counts as 'at limit', which gives the full 1.6 Work Poller points on an idle day. "
     "High Work Poller points should be checked against the raw thread counts.",
-    "The risk thresholds (the High and Medium score levels and the trend threshold) are provisional "
-    "placeholders, not team-defined values.",
+    "The risk thresholds (the High and Medium score levels, the trend threshold and the rising floor) "
+    "are provisional placeholders, not team-defined values.",
     "The trend compares two 7-day averages (the last 7 days and the 7 days before, with the default --days). "
     "One week can be noise, so a Rising or Falling trend is a reason to look closer, not proof of a lasting change.",
 ]
@@ -460,22 +462,26 @@ def trend_of(change, threshold=DEFAULT_TREND_THRESHOLD):
     return "Stable"
 
 
-def risk_level(level, trend):
-    """Final risk: a Rising trend moves Medium to High and Low to Medium. Trend never lowers a level."""
+def risk_level(level, trend, score, rising_floor=DEFAULT_RISING_FLOOR):
+    """Final risk: a Rising trend moves Medium to High, and Low to Medium only when the score is at
+    least rising_floor. Trend never lowers a level."""
     if level == "High":
         return "High"
     if trend == "Rising":
-        return "High" if level == "Medium" else "Medium"
+        if level == "Medium":
+            return "High"
+        return "Medium" if round(score, 9) >= rising_floor else "Low"
     return level
 
 
-def classification_rules(high=DEFAULT_HIGH, medium=DEFAULT_MEDIUM, trend_threshold=DEFAULT_TREND_THRESHOLD):
+def classification_rules(high=DEFAULT_HIGH, medium=DEFAULT_MEDIUM, trend_threshold=DEFAULT_TREND_THRESHOLD,
+                         rising_floor=DEFAULT_RISING_FLOOR):
     """The 3 risk rules and the trend definition in plain words."""
-    h, m, t = _num(high), _num(medium), _num(trend_threshold)
+    h, m, t, f = _num(high), _num(medium), _num(trend_threshold), _num(rising_floor)
     return [
         f"Score {h} or more: High risk, whatever the trend.",
         f"Score from {m} to below {h}: High risk if the trend is Rising, otherwise Medium.",
-        f"Score below {m}: Medium risk if the trend is Rising, otherwise Low.",
+        f"Score below {m}: Medium risk if the trend is Rising and the score is {f} or more, otherwise Low.",
         f"Trend: Rising if the score went up by {t} or more against the previous week, "
         f"Falling if it went down by {t} or more, Stable otherwise. Unknown when the previous "
         "week has too few scored days; then the score level alone decides.",
@@ -495,7 +501,7 @@ def _sid(x):
 
 def compute(rows, days=DEFAULT_DAYS, min_days=DEFAULT_MIN_DAYS, prev_min_days=DEFAULT_PREV_MIN_DAYS,
             end_date=None, above=(5.0,), customer_map=None, high=DEFAULT_HIGH, medium=DEFAULT_MEDIUM,
-            trend_threshold=DEFAULT_TREND_THRESHOLD, top_n=None):
+            trend_threshold=DEFAULT_TREND_THRESHOLD, top_n=None, rising_floor=DEFAULT_RISING_FLOOR):
     """Classify sites.
 
     The current week is the `days` days ending at end_date; the previous week is the
@@ -541,7 +547,7 @@ def compute(rows, days=DEFAULT_DAYS, min_days=DEFAULT_MIN_DAYS, prev_min_days=DE
             continue
         prev_mean = sum(prev_scored) / len(prev_scored) if prev_scored and len(prev_scored) >= prev_min_days else None
         classified.append(_site_stats(site_id, cur_rows, scored, prev_mean, len(prev_scored), above, customer_map,
-                                      high, medium, trend_threshold))
+                                      high, medium, trend_threshold, rising_floor))
 
     classified.sort(key=lambda s: (RISK_ORDER[s["risk_level"]], -round(s["_mean"], 9), -s["max_score"], _sid(s)))
     listed = [s for s in classified if s["risk_level"] != "Low"]
@@ -573,7 +579,8 @@ def _counts(listed, insufficient, n_high, n_medium, n_low):
     }
 
 
-def _site_stats(site_id, day_rows, scored, prev_mean, prev_days, above, customer_map, high, medium, trend_threshold):
+def _site_stats(site_id, day_rows, scored, prev_mean, prev_days, above, customer_map, high, medium, trend_threshold,
+                rising_floor=DEFAULT_RISING_FLOOR):
     scores = [r["composite_score"] for r in scored]
     mean = sum(scores) / len(scores)
     latest = scored[-1]
@@ -616,7 +623,7 @@ def _site_stats(site_id, day_rows, scored, prev_mean, prev_days, above, customer
         "slug": slug,
         "name": name,
         "customer_name": customer_map.get(site_id),
-        "risk_level": risk_level(level, trend),
+        "risk_level": risk_level(level, trend, mean, rising_floor),
         "score_level": level,
         "score": _r(mean),
         "prev_score": _r(prev_mean),
@@ -673,10 +680,12 @@ def build_document(source, result, params):
             "high": params["high"],
             "medium": params["medium"],
             "trend_threshold": params["trend_threshold"],
+            "rising_floor": params["rising_floor"],
             "days": params["days"],
             "min_days": params["min_days"],
             "prev_min_days": params["prev_min_days"],
-            "rules": classification_rules(params["high"], params["medium"], params["trend_threshold"]),
+            "rules": classification_rules(params["high"], params["medium"], params["trend_threshold"],
+                                          params["rising_floor"]),
             "note": CLASSIFICATION_NOTE,
         },
         "parameters": params,
@@ -719,7 +728,8 @@ def render_markdown(doc):
         + (f" The list is capped at {p['top_n']} sites (--top)." if p["top_n"] is not None else ""),
         "",
         f"Classification settings (provisional): High score >= {_num(k['high'])}, "
-        f"Medium score >= {_num(k['medium'])}, trend threshold {_num(k['trend_threshold'])}. "
+        f"Medium score >= {_num(k['medium'])}, trend threshold {_num(k['trend_threshold'])}, "
+        f"rising floor {_num(k['rising_floor'])}. "
         + " ".join(k["rules"]),
         "",
         f"Avg last {d} days is the mean daily SHS composite score over the current week (higher means more risk). "
@@ -846,6 +856,10 @@ def _parse_args(argv):
     ap.add_argument("--trend-threshold", type=float, default=DEFAULT_TREND_THRESHOLD,
                     help="change at or beyond which the trend is Rising or Falling "
                          f"(default {DEFAULT_TREND_THRESHOLD:g}, provisional)")
+    ap.add_argument("--rising-floor", type=float, default=DEFAULT_RISING_FLOOR,
+                    help="lowest score at which a Low-level site with a Rising trend becomes Medium; below it "
+                         f"the site stays Low; 0 or more and at most --medium (default {DEFAULT_RISING_FLOOR:g}, "
+                         "provisional)")
     ap.add_argument("--end-date", help="last day of the current week, YYYY-MM-DD (default: latest score_date)")
     ap.add_argument("--above", default="5.0",
                     help="comma-separated score thresholds for 'days above' counts (default 5.0)")
@@ -872,6 +886,10 @@ def _parse_args(argv):
         ap.error(f"--medium ({a.medium:g}) must be lower than --high ({a.high:g})")
     if not a.trend_threshold >= 0:
         ap.error(f"--trend-threshold must be 0 or more, got {a.trend_threshold:g}")
+    if not a.rising_floor >= 0:
+        ap.error(f"--rising-floor must be 0 or more, got {a.rising_floor:g}")
+    if not a.rising_floor <= a.medium:
+        ap.error(f"--rising-floor ({a.rising_floor:g}) cannot be higher than --medium ({a.medium:g})")
     try:
         a.end_date = dt.date.fromisoformat(a.end_date) if a.end_date else None
     except ValueError:
@@ -906,11 +924,12 @@ def main(argv=None):
         result = compute(
             rows, days=a.days, min_days=a.min_days, prev_min_days=a.prev_min_days, end_date=a.end_date,
             above=a.above, customer_map=cmap, high=a.high, medium=a.medium,
-            trend_threshold=a.trend_threshold, top_n=a.top)
+            trend_threshold=a.trend_threshold, top_n=a.top, rising_floor=a.rising_floor)
 
         params = {
             "top_n": a.top, "days": a.days, "min_days": a.min_days, "prev_min_days": a.prev_min_days,
             "high": a.high, "medium": a.medium, "trend_threshold": a.trend_threshold,
+            "rising_floor": a.rising_floor,
             "end_date_given": a.end_date.isoformat() if a.end_date else None,
             "above": a.above, "customer_map": _display_path(cmap_path) if cmap_path else None,
         }
